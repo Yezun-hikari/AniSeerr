@@ -1,0 +1,18 @@
+{
+  "id": 1399,
+  "name": "Game of Thrones",
+  "original_name": "Game of Thrones",
+  "overview": "",
+  "first_air_date": "2011-04-17",
+  "status": "Ended",
+  "episode_run_time": [],
+  "last_episode_to_air": {"id": 1551830, "air_date": "2019-05-19", "episode_number": 6, "season_number": 8, "name": "The Iron Throne", "runtime": 80},
+  "networks": [{"id": 49, "name": "HBO"}],
+  "genres": [{"id": 18, "name": "Drama"}],
+  "poster_path": null,
+  "seasons": [{"id": 3624, "air_date": "2011-04-17", "episode_count": 10, "name": "Staffel 1", "season_number": 1}],
+  "external_ids": {"imdb_id": "tt0944947", "tvdb_id": null},
+  "keywords": {"results": [{"id": 6091, "name": "war"}]},
+  "alternative_titles": {"id": 1399, "titles": [{"iso_3166_1": "DE", "title": "GoT", "type": ""}]},
+  "translations": {"translations": []}
+}

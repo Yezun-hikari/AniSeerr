@@ -1,0 +1,21 @@
+{
+  "id": 800001,
+  "name": "Contract Anime",
+  "original_name": "コントラクト",
+  "overview": "A series used by the contract tests.",
+  "first_air_date": "2020-01-05",
+  "status": "Ended",
+  "episode_run_time": [24],
+  "networks": [{"id": 1, "name": "Tokyo MX"}],
+  "genres": [{"id": 16, "name": "Animation"}],
+  "poster_path": "/contract.jpg",
+  "seasons": [
+    {"id": 10, "air_date": "2020-01-01", "episode_count": 1, "name": "Specials", "season_number": 0},
+    {"id": 11, "air_date": "2020-01-05", "episode_count": 3, "name": "Season 1", "season_number": 1},
+    {"id": 12, "air_date": "2021-01-03", "episode_count": 2, "name": "Season 2", "season_number": 2}
+  ],
+  "external_ids": {"imdb_id": "tt9000001", "tvdb_id": 900001},
+  "keywords": {"results": [{"id": 210024, "name": "anime"}]},
+  "alternative_titles": {"id": 800001, "results": []},
+  "translations": {"translations": []}
+}
