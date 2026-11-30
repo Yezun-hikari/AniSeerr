@@ -310,6 +310,56 @@ describe('enqueue', () => {
     expect(res.get(3)).toEqual({ ok: true, downloadId: makeDownloadId(2, `${FRIEREN}/staffel-1/episode-3`) });
   });
 
+  it('"Standard": per-site default custom path from default_sites (issue #9), cached', async () => {
+    setupFrieren();
+    const STO = 'https://serienstream.to/serie/stream/dark';
+    fake.customPaths = [
+      { id: 4, name: 'Serien', path: '/media/serien', default_sites: 'sto, burningseries', created_at: 'x' },
+      { id: 5, name: 'Anime', path: '/media/anime', default_sites: 'megakino,aniworld', created_at: 'x' },
+      { id: 6, name: 'Anime 2', path: '/media/anime2', default_sites: 'aniworld', created_at: 'x' },
+    ];
+    const stoReq: DownloadRequest = {
+      jobId: 9,
+      ref: { source: 'aniworld', kind: 'episode', site: 'sto', seriesUrl: STO, episodeUrl: `${STO}/staffel-1/episode-1`, siteSeason: 1, siteEpisode: 1 },
+      language: 'German Dub',
+      title: 'Dark S01E01',
+      tempDir: '/tmp',
+    };
+    await adapter.enqueue([req(1, 1, 1), stoReq]);
+    await adapter.enqueue([req(2, 1, 2)]);
+    const posts = fake.requests.filter((r) => r.path === '/api/download').map((r) => r.body as { series_url: string; custom_path_id: number | null });
+    expect(posts.map((p) => [p.series_url, p.custom_path_id])).toEqual([
+      [FRIEREN, 5],
+      [STO, 4],
+      [FRIEREN, 5],
+    ]);
+    expect(fake.requests.filter((r) => r.path === '/api/custom-paths')).toHaveLength(1);
+  });
+
+  it('"Standard" without a matching default_sites entry → null (downloader default path)', async () => {
+    setupFrieren();
+    fake.customPaths = [{ id: 4, name: 'Serien', path: '/media/serien', default_sites: 'sto', created_at: 'x' }];
+    await adapter.enqueue([req(1, 1, 1)]);
+    expect(fake.requests.find((r) => r.path === '/api/download')!.body).toMatchObject({ custom_path_id: null });
+  });
+
+  it('an explicitly configured custom path wins for all sites', async () => {
+    setupFrieren();
+    settings = { ...settings, aniworldCustomPathId: 4 };
+    fake.customPaths = [{ id: 5, name: 'Anime', path: '/media/anime', default_sites: 'aniworld', created_at: 'x' }];
+    await adapter.enqueue([req(1, 1, 1)]);
+    expect(fake.requests.find((r) => r.path === '/api/download')!.body).toMatchObject({ custom_path_id: 4 });
+    expect(fake.requests.filter((r) => r.path === '/api/custom-paths')).toHaveLength(0);
+  });
+
+  it('unreadable /api/custom-paths → null, download still enqueued', async () => {
+    setupFrieren();
+    fake.failures.set('/api/custom-paths', [500, 'boom']);
+    const res = await adapter.enqueue([req(1, 1, 1)]);
+    expect(res.get(1)).toMatchObject({ ok: true });
+    expect(fake.requests.find((r) => r.path === '/api/download')!.body).toMatchObject({ custom_path_id: null });
+  });
+
   it('propagates the server error message per group', async () => {
     fake.failures.set('/api/download', [403, 'English Sub downloads are disabled']);
     const res = await adapter.enqueue([req(1, 1, 1, 'English Sub')]);
@@ -387,6 +437,55 @@ describe('poll', () => {
     } finally {
       fs.rmSync(custom, { recursive: true, force: true });
     }
+  });
+
+  it('reports the path relative to the download root', async () => {
+    fs.mkdirSync(folder(), { recursive: true });
+    fs.writeFileSync(path.join(folder(), "Frieren Beyond Journey's End S01E001.mkv"), 'x');
+    const row = fake.addQueueRow({ title: "Frieren: Beyond Journey's End", episodes: [eps[0]!], status: 'completed', current_episode: 1 });
+    const st = (await adapter.poll([makeDownloadId(row.id, eps[0]!)])).get(makeDownloadId(row.id, eps[0]!))!;
+    expect(st).toMatchObject({
+      state: 'completed',
+      relativePath: path.join("Frieren Beyond Journey's End (2023) [imdbid-tt22248376]", 'Season 01', "Frieren Beyond Journey's End S01E001.mkv"),
+    });
+    expect(st.fileVerified).toBeUndefined();
+  });
+
+  it('download root not mounted → trusts the queue status with a placeholder, warns once', async () => {
+    settings = { ...settings, aniworldDownloadPath: path.join(dlRoot, 'not-mounted') };
+    const row = fake.addQueueRow({
+      title: 'X',
+      episodes: eps,
+      status: 'completed',
+      current_episode: 3,
+      errors: JSON.stringify([{ url: eps[1]!, error: 'No provider found' }]),
+    });
+    const res = await adapter.poll(ids(row.id));
+    const [a, b] = ids(row.id).map((id) => res.get(id)!);
+    expect(a).toEqual({ state: 'completed', progress: 1, filePath: `aniworld://${row.id}/${eps[0]}`, relativePath: null, fileVerified: false });
+    expect(b).toMatchObject({ state: 'failed' });
+    await adapter.poll(ids(row.id));
+    expect(logLines.filter((l) => l.includes('nicht sichtbar'))).toHaveLength(1);
+  });
+
+  it('custom path not mounted (default root is) → trusted completion; running items wait', async () => {
+    fake.customPaths = [{ id: 2, name: 'Anime', path: '/definitely/not/mounted/anime', default_sites: 'aniworld', created_at: 'x' }];
+    const done = fake.addQueueRow({ title: 'X', episodes: [eps[0]!], status: 'completed', current_episode: 1, custom_path_id: 2 });
+    const running = fake.addQueueRow({ title: 'X', episodes: eps, status: 'running', current_episode: 1, custom_path_id: 2 });
+    const failed = fake.addQueueRow({ title: 'X', episodes: [eps[0]!], status: 'failed', current_episode: 1, custom_path_id: 2 });
+    const res = await adapter.poll([makeDownloadId(done.id, eps[0]!), makeDownloadId(running.id, eps[0]!), makeDownloadId(failed.id, eps[0]!)]);
+    expect(res.get(makeDownloadId(done.id, eps[0]!))).toMatchObject({ state: 'completed', fileVerified: false, filePath: `aniworld://${done.id}/${eps[0]}` });
+    expect(res.get(makeDownloadId(running.id, eps[0]!))).toMatchObject({ state: 'downloading', progress: 1 });
+    expect(res.get(makeDownloadId(failed.id, eps[0]!))).toMatchObject({ state: 'failed' });
+  });
+
+  it('maps a custom path below the downloader root onto the local download path', async () => {
+    fake.customPaths = [{ id: 3, name: 'Anime', path: '/app/Downloads/Anime', default_sites: 'aniworld', created_at: 'x' }];
+    fs.mkdirSync(path.join(dlRoot, 'Anime/X (2020)/Season 01'), { recursive: true });
+    fs.writeFileSync(path.join(dlRoot, 'Anime/X (2020)/Season 01/X S01E001.mkv'), 'x');
+    const row = fake.addQueueRow({ title: 'X', episodes: [eps[0]!], status: 'completed', current_episode: 1, custom_path_id: 3 });
+    const st = (await adapter.poll([makeDownloadId(row.id, eps[0]!)])).get(makeDownloadId(row.id, eps[0]!))!;
+    expect(st).toMatchObject({ state: 'completed', filePath: path.join(dlRoot, 'Anime/X (2020)/Season 01/X S01E001.mkv'), relativePath: path.join('X (2020)', 'Season 01', 'X S01E001.mkv') });
   });
 
   it('throws on connection errors (job keeps its state)', async () => {

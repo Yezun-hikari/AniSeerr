@@ -158,8 +158,8 @@ Keine Torrents, kein Upload: AniSeerr enthält keinen P2P-Code; AniWorld-Downloa
 
 ### 6.5 Downloads und Import
 - **Xtream:** AniSeerr lädt selbst per HTTP-Stream in `<root>/.aniseerr-tmp/…`, Resume per `Range` wenn vom Server unterstützt (Probe `Range: bytes=0-1` **[xtream §A.3–A.7]**), max. parallele Downloads = min(Einstellung, `max_connections`), Default 1. Konfigurierbarer User-Agent. Danach Import.
-- **AniWorld:** `POST /api/download` mit den Episoden-URLs einer Staffel, Sprache, Provider, `custom_path_id`. AniSeerr pollt `/api/queue` (alle 15 s, nur solange Jobs aktiv sind). AniSeerr braucht **Lesezugriff auf das AniWorld-Download-Verzeichnis** (gemeinsames Volume) und verschiebt fertige Dateien in den Root-Folder.
-- **Benennung im Root-Folder** (Jellyfin-tauglich): `Filme/<Titel> (<Jahr>) [tmdbid-<id>]/<Titel> (<Jahr>).<ext>`, `Serien/<Titel> (<Jahr>) [tvdbid-<id>]/Season <SS>/<Titel> S<SS>E<EE>.<ext>`.
+- **AniWorld:** `POST /api/download` mit den Episoden-URLs einer Staffel, Sprache, Provider, `custom_path_id`. AniSeerr pollt `/api/queue` (alle 15 s, nur solange Jobs aktiv sind). ~~AniSeerr braucht Lesezugriff auf das AniWorld-Download-Verzeichnis (gemeinsames Volume) und verschiebt fertige Dateien in den Root-Folder.~~ **Überholt durch §15:** AniWorld-Dateien bleiben unberührt und werden nur am Ort eingetragen.
+- **Benennung im Root-Folder** (Jellyfin-tauglich, nur Xtream – siehe §15): `Filme/<Titel> (<Jahr>) [tmdbid-<id>]/<Titel> (<Jahr>).<ext>`, `Serien/<Titel> (<Jahr>) [tvdbid-<id>]/Season <SS>/<Titel> S<SS>E<EE>.<ext>`.
 - Verschieben per `rename` (gleiches Dateisystem), sonst kopieren + prüfen + löschen.
 
 ## 7. Datenmodell (SQLite)
@@ -249,3 +249,21 @@ Ein Review-Agent, der keinen Code geschrieben hat, prüft jede Fake-API-Antwort 
 | 5 Auto-Neusuche | Alle 12 h, maximal 14 Tage. |
 | 6 Secrets | Klartext in SQLite wie Sonarr; DB-Datei `0600`; per Env gesetzte Secrets werden nie in die DB geschrieben; UI gibt Secrets nie zurück; Logs maskieren. |
 | 7 AniWorld | API-Key mit Scope `write`. |
+
+## 15. Änderung 2026-11-30: AniWorld-Dateien bleiben unberührt
+
+Vorgabe des Eigentümers, ersetzt §6.5 für AniWorld (Xtream bleibt unverändert):
+
+- **AniSeerr fasst Dateien des AniWorld-Downloaders nie an:** kein Verschieben, Umbenennen, Kopieren oder Löschen – nicht beim Import, nicht bei IMDb-Abweichung, nicht beim Löschen aus Seerr (`deleteFiles=true`), nicht beim Ersetzen durch einen neuen Download. Pfade und Ordnerstruktur des Downloaders (inkl. Custom Paths) werden respektiert.
+- **Import = Eintragen am Ort:** Zeile in `episode_files`/`movie_files` mit dem absoluten Pfad, wie AniSeerr ihn sieht; Größe per `stat`; `relative_path` = Pfad relativ zum Download-Root, unter dem die Datei gefunden wurde (sonst Dateiname); `source = 'aniworld'`. Job → `imported`. Seerr sieht `hasFile`/`episodeFileCount` wie bisher.
+- **Eigentum:** Die vorhandene Spalte `source` reicht, keine Migration. `source = 'aniworld'` heißt „gehört dem Downloader“: `deleteSeries`/`deleteMovie` mit `deleteFiles=true` entfernen dafür nur die DB-Zeilen; gelöscht werden nur Xtream-Dateien und eigene Ordner, und ein Ordner, der eine AniWorld-Datei enthält, wird nie entfernt. Beim Ersetzen einer Datei wird eine alte AniWorld-Datei nie gelöscht (eine alte Xtream-Datei im Root-Folder weiterhin schon).
+- **IMDb-Abweichung** (`[imdbid-…]` im Pfad ≠ TMDB) → Job `failed` mit der bisherigen Meldung, Datei unberührt.
+- **Downloader-Ordner nicht eingebunden** (Download-Root existiert in AniSeerr nicht): kein Fehler. AniSeerr vertraut dem Queue-Status (Eintrag `completed`, bzw. `cancelled` nach der Episode, und Episode nicht in `errors`) und trägt den Platzhalter `aniworld://<queueId>/<episodeUrl>` mit Größe 0 ein; einmalige Warnung im Log. Den echten Pfad leitet AniSeerr bewusst **nicht** her: `/api/series` liefert keine IMDb-ID, und Namensschema (`ANIWORLD_NAMING_TEMPLATE`), Sprachordner (`ANIWORLD_LANG_SEPARATION`) und Film-Ordner sind Einstellungen des Downloaders, die die API nicht meldet. Ist der Root sichtbar, die Datei aber nicht auffindbar, bleibt es beim bisherigen Fehler „Datei nicht gefunden“.
+- **Empfehlung:** Download-Ordner des Downloaders read-only in AniSeerr einbinden (Standard `/app/Downloads` → `ANIWORLD_DOWNLOAD_PATH`, Custom Paths unter gleichem Pfad). Jellyfin braucht diese Ordner als Bibliotheken.
+
+### 15.1 GitHub-Issue #9: Standard-Pfad pro Seite
+
+- Der Downloader wertet `default_sites` seiner Custom Paths nur in der eigenen Web-UI aus (Vorauswahl, `home.js`), **nicht** serverseitig (`web/paths.py` `base_for` nutzt nur `custom_path_id`).
+- Steht `aniworldCustomPathId` auf „Standard“ (`null`), holt AniSeerr `GET /api/custom-paths` (Cache 5 min) und nimmt pro Enqueue-Gruppe (Serien-URL + Sprache, damit genau eine Seite) die ID des ersten Custom Paths, dessen `default_sites` (CSV) die Seite enthält, auf der der Titel gefunden wurde. Kein Treffer oder Liste nicht lesbar → `null` (Standardpfad des Downloaders).
+- Ein fest eingestellter `aniworldCustomPathId` gilt weiter für alle Seiten.
+- Die Dateisuche nutzt die `custom_path_id` des Queue-Eintrags: Custom Paths unter dem Downloader-Root (`/app/Downloads`) werden auf `ANIWORLD_DOWNLOAD_PATH` umgerechnet, andere werden unter gleichem Pfad erwartet.

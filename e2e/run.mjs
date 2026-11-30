@@ -13,7 +13,9 @@
  * Scenario: set up Jellyfin + Seerr, add AniSeerr as Sonarr and Radarr (incl. the "test" endpoints),
  * request one movie and one season, observe download progress in Seerr (download-sync job), wait for
  * AniSeerr to import, run Seerr's radarr-scan/sonarr-scan jobs, assert AVAILABLE, then delete via
- * Seerr ("remove from *arr", DELETE /api/v1/media/:id/file) and assert AniSeerr removed everything.
+ * Seerr ("remove from *arr", DELETE /api/v1/media/:id/file) and assert AniSeerr removed everything it
+ * owns. AniWorld files are never touched (PLAN §15): they stay in the fake downloader's download
+ * directory on import and still exist (unchanged) after the Seerr delete; Xtream files are gone.
  *
  * Usage: npm run build && npm run test:e2e
  * Env knobs: E2E_KEEP=1 (keep containers + temp dir), E2E_SEERR_IMAGE, E2E_JELLYFIN_IMAGE,
@@ -96,6 +98,31 @@ function assert(cond, msg, extra) {
     throw e;
   }
 }
+
+/** relative path → size of every file below `dir` (missing dir → empty). */
+function snapshotDir(dir) {
+  const out = {};
+  const walk = (d) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (e.isFile()) out[path.relative(dir, full)] = fs.statSync(full).size;
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+const isInsideDir = (dir, p) => {
+  const rel = path.relative(path.resolve(dir), path.resolve(p));
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+};
 
 function record(title, data) {
   evidence.push({ title, at: ts(), data });
@@ -525,10 +552,23 @@ async function main() {
       const eps = (await ani('GET', `/sonarr/api/v3/episodefile?seriesId=${series.id}`, { expect: 200 })).json;
       assert(eps.length === S.episodes, `${show.key}: expected ${S.episodes} episode files`, eps.length);
       for (const f of eps) assert(fs.existsSync(f.path), 'episode file must exist on disk', f.path);
-      record(`AniSeerr episode files (${show.key})`, eps.map((f) => ({ path: path.relative(TMP, f.path), size: f.size })));
+      record(`AniSeerr episode files (${show.key})`, eps.map((f) => ({ path: path.relative(TMP, f.path), relativePath: f.relativePath, size: f.size })));
+      if (show.source === 'AniWorld') {
+        // Registered in place: the paths are the downloader's own files, nothing moved into the root folder.
+        for (const f of eps) assert(isInsideDir(aniworldDir, f.path), 'AniWorld episode file must stay in the downloader directory', f.path);
+        for (const f of eps) assert(f.size === fs.statSync(f.path).size, 'AniWorld episode file size must match the file on disk', f);
+        const seriesFolder = series.path;
+        const own = snapshotDir(seriesFolder);
+        assert(Object.keys(own).every((p) => !/\.(mkv|mp4)$/i.test(p)), 'no AniWorld video may be copied/moved into the AniSeerr series folder', own);
+      } else {
+        for (const f of eps) assert(!isInsideDir(aniworldDir, f.path), 'Xtream episode files live in the AniSeerr root folder', f.path);
+      }
       shows[show.key] = { series, episodeFiles: eps.map((f) => f.path) };
     }
-    return { movie, shows };
+    const aniworldFiles = snapshotDir(aniworldDir);
+    record('AniWorld downloader directory after import', aniworldFiles);
+    assert(Object.keys(aniworldFiles).length >= shows.anime.episodeFiles.length, 'downloader files must all still be there', aniworldFiles);
+    return { movie, shows, aniworldFiles };
   });
 
   // Seerr scans ------------------------------------------------------------------------------
@@ -587,13 +627,21 @@ async function main() {
   });
 
   for (const show of SHOWS) {
-    await step(`Seerr "remove from Sonarr" for ${show.cfg.name} → AniSeerr deletes series + files`, async () => {
+    const what = show.source === 'AniWorld' ? 'series (AniWorld files stay)' : 'series + files';
+    await step(`Seerr "remove from Sonarr" for ${show.cfg.name} → AniSeerr deletes ${what}`, async () => {
       const S = show.cfg;
       const tv = (await seerr('GET', `/tv/${S.tmdbId}`, { expect: 200 })).json;
       await seerr('DELETE', `/media/${tv.mediaInfo.id}/file`, { expect: 204 });
       const after = (await ani('GET', '/sonarr/api/v3/series', { expect: 200 })).json;
       assert(!after.some((s) => s.tmdbId === S.tmdbId), 'AniSeerr must no longer list the series', after.map((s) => s.title));
-      for (const f of lib.shows[show.key].episodeFiles) assert(!fs.existsSync(f), 'episode file must be deleted', f);
+      if (show.source === 'AniWorld') {
+        // AniSeerr never deletes the downloader's files – only its own library rows.
+        for (const f of lib.shows[show.key].episodeFiles) assert(fs.existsSync(f), 'AniWorld episode file must survive the Seerr delete', f);
+        const now = snapshotDir(aniworldDir);
+        assert(JSON.stringify(now) === JSON.stringify(lib.aniworldFiles), 'AniWorld downloader directory must be unchanged after delete', { before: lib.aniworldFiles, now });
+      } else {
+        for (const f of lib.shows[show.key].episodeFiles) assert(!fs.existsSync(f), 'episode file must be deleted', f);
+      }
       const seriesPath = lib.shows[show.key].series.path;
       record(`series folder after delete (${show.key})`, { folder: path.relative(TMP, seriesPath), exists: fs.existsSync(seriesPath) });
       const tv2 = (await seerr('GET', `/tv/${S.tmdbId}`, { expect: 200 })).json;
