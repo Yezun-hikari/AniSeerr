@@ -1,0 +1,12 @@
+[
+ {"num":1,"name":"Frieren Film (2023)","stream_type":"movie","stream_id":101,"rating":"","rating_5based":0,"added":"1535126376","category_id":"10","container_extension":"mkv","custom_sid":"","direct_source":"","tmdb":"5001"},
+ {"num":2,"name":"Frieren Film (2023)","stream_type":"movie","stream_id":"102","rating":"6.3","added":"1535126376","category_id":"11","container_extension":"mp4","tmdb_id":5001},
+ {"num":3,"name":"DE | Das Boot","stream_id":103,"year":"1981","category_id":"10","container_extension":"mkv","tmdb_id":"","tmdb":"0"},
+ {"num":4,"name":"Your Name. (2016)","stream_id":104,"category_id":"10","tmdb_id":0},
+ {"num":5,"name":"Ignored Movie (2020)","stream_id":105,"category_id":"99","container_extension":"mkv","tmdb_id":"7777"},
+ {"num":6,"name":"Spirited Away","stream_id":106,"category_id":"10","container_extension":"mkv","tmdb_id":null},
+ {"num":7,"name":"Akira (1988)","stream_id":107,"category_id":12,"container_extension":".MKV","tmdb_id":""},
+ {"num":8,"name":"broken entry without id"},
+ {"num":9,"name":"English Only (2019)","stream_id":108,"category_id":"11","container_extension":"mp4","tmdb":8888},
+ {"num":10,"name":"Ignored Movie (2020)","stream_id":109,"category_id":"10","container_extension":"mp4","tmdb_id":"7777"}
+]

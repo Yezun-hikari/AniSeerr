@@ -1,0 +1,21 @@
+{
+  "id": 700001,
+  "imdb_id": "tt7000001",
+  "title": "Contract Movie",
+  "original_title": "Contract Movie",
+  "overview": "A movie used by the contract tests.",
+  "release_date": "2010-06-01",
+  "runtime": 100,
+  "status": "Released",
+  "genres": [{"id": 18, "name": "Drama"}],
+  "poster_path": "/contract-movie.jpg",
+  "release_dates": {"results": [{"iso_3166_1": "US", "release_dates": [
+    {"release_date": "2010-06-01T00:00:00.000Z", "type": 3},
+    {"release_date": "2010-10-01T00:00:00.000Z", "type": 4},
+    {"release_date": "2010-11-01T00:00:00.000Z", "type": 5}
+  ]}]},
+  "external_ids": {"imdb_id": "tt7000001"},
+  "keywords": {"keywords": []},
+  "alternative_titles": {"id": 700001, "titles": []},
+  "translations": {"translations": []}
+}

@@ -1,0 +1,29 @@
+{
+  "id": 37854,
+  "name": "One Piece",
+  "original_name": "ワンピース",
+  "overview": "Gold Roger war als der König der Piraten bekannt.",
+  "first_air_date": "1999-10-20",
+  "status": "Returning Series",
+  "episode_run_time": [24],
+  "networks": [{"id": 1, "name": "Fuji TV"}],
+  "genres": [{"id": 10759, "name": "Action & Adventure"}, {"id": 16, "name": "Animation"}],
+  "poster_path": "/cMD9Ygz11zjJzAovURpO75Qg7rT.jpg",
+  "seasons": [
+    {"id": 2, "air_date": "1999-10-20", "episode_count": 61, "name": "East Blue", "season_number": 1},
+    {"id": 1, "air_date": null, "episode_count": 3, "name": "Specials", "season_number": 0},
+    {"id": 3, "air_date": "2001-03-07", "episode_count": 16, "name": "Entering into the Grand Line", "season_number": 2}
+  ],
+  "external_ids": {"imdb_id": "tt0388629", "tvdb_id": 81797},
+  "keywords": {"results": [{"id": 210024, "name": "anime"}, {"id": 1, "name": "pirate"}]},
+  "alternative_titles": {"id": 37854, "results": [
+    {"iso_3166_1": "JP", "title": "Wan Pīsu", "type": "Romaji"},
+    {"iso_3166_1": "US", "title": "one piece", "type": ""},
+    {"iso_3166_1": "DE", "title": "One Piece – Die Serie", "type": ""}
+  ]},
+  "translations": {"translations": [
+    {"iso_3166_1": "DE", "iso_639_1": "de", "name": "Deutsch", "english_name": "German", "data": {"name": "One Piece", "overview": ""}},
+    {"iso_3166_1": "US", "iso_639_1": "en", "name": "English", "english_name": "English", "data": {"name": "One Piece (EN)", "overview": ""}},
+    {"iso_3166_1": "FR", "iso_639_1": "fr", "name": "Français", "english_name": "French", "data": {"name": "One Piece FR", "overview": ""}}
+  ]}
+}

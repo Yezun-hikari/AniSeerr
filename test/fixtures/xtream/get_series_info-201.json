@@ -1,0 +1,8 @@
+{"seasons":[{"season_number":1,"name":"Season 1"}],
+ "info":{"name":"Frieren","releaseDate":"2023-09-29","tmdb":"209867","category_id":"20"},
+ "episodes":{
+  "1":[{"id":"9001","episode_num":1,"title":"E1","container_extension":"mkv","season":1,"info":{"tmdb_id":64123,"duration_secs":1440}},
+       {"id":9002,"episode_num":"2","title":"E2","season":"1","info":[]},
+       {"id":"9003","episode_num":3,"title":"E3","container_extension":"mkv","season":1}],
+  "2":[{"id":"9010","episode_num":1,"title":"S2E1","container_extension":"mkv","season":2}]
+ }}
