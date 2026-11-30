@@ -1,7 +1,10 @@
 node_modules/
-AniWorld-Downloader-models/
-seerr-develop/
+dist/
+ui/dist/
+coverage/
+e2e/.tmp/
 *.db
+*.db-wal
+*.db-shm
 .env
 data/
-graphify-out/

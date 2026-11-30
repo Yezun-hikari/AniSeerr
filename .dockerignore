@@ -1,0 +1,11 @@
+node_modules
+dist
+ui/dist
+coverage
+data
+e2e
+docs
+.git
+.github
+*.db
+.env
