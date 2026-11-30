@@ -48,6 +48,8 @@ export interface XtreamCatalogOptions {
   logger?: Logger;
   /** TTL of the in-memory get_series_info cache. Default 30 min. */
   seriesInfoTtlMs?: number;
+  /** Delay of the first refresh after start() when the cache is stale. Default 2 s. */
+  initialDelayMs?: number;
 }
 
 export interface RefreshResult {
@@ -59,6 +61,7 @@ export interface RefreshResult {
 export class XtreamCatalog {
   private readonly log: Logger;
   private readonly seriesInfoTtlMs: number;
+  private readonly initialDelayMs: number;
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<RefreshResult> | null = null;
   private lastRefresh: number | null = null;
@@ -73,6 +76,7 @@ export class XtreamCatalog {
   ) {
     this.log = opts.logger ?? createLogger('xtream:catalog');
     this.seriesInfoTtlMs = opts.seriesInfoTtlMs ?? 30 * 60_000;
+    this.initialDelayMs = opts.initialDelayMs ?? 2_000;
     const row = db.prepare('SELECT MAX(updated_at) AS at FROM xtream_catalog').get() as { at: string | null } | undefined;
     if (row?.at) this.lastRefresh = Date.parse(row.at);
   }
@@ -90,7 +94,7 @@ export class XtreamCatalog {
       this.timer.unref();
     };
     const age = this.lastRefresh ? Date.now() - this.lastRefresh : Infinity;
-    schedule(age >= intervalMs() ? 2_000 : intervalMs() - age);
+    schedule(age >= intervalMs() ? this.initialDelayMs : intervalMs() - age);
   }
 
   stop(): void {

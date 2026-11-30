@@ -212,7 +212,12 @@ describe('downloads', () => {
   });
 
   it('limits concurrency to min(setting, max_connections - foreign active_cons)', async () => {
-    server.api.set('auth', fixture('auth-eternal.json')); // max 3, active 1 → 2 free
+    // max 3 connections, 1 used by someone else; active_cons also counts our own running downloads
+    const eternal = fixture('auth-eternal.json') as { user_info: Record<string, unknown> };
+    server.api.set('auth', () => [
+      200,
+      JSON.stringify({ ...eternal, user_info: { ...eternal.user_info, active_cons: String(1 + server.open.size) } }),
+    ]);
     settings = { ...settings, xtreamMaxParallel: 4 };
     const ids: string[] = [];
     for (let i = 0; i < 4; i++) {

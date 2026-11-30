@@ -287,9 +287,7 @@ export function isAvailable(
   now: Date = new Date(),
 ): boolean {
   if (m.minimumAvailability === 'tba' || m.minimumAvailability === 'announced') return true;
-  let date: string | null = null;
-  if (m.minimumAvailability === 'inCinemas' && m.inCinemas) date = m.inCinemas;
-  else date = releaseDate(m);
+  const date = m.minimumAvailability === 'inCinemas' && m.inCinemas ? m.inCinemas : releaseDate(m);
   if (!date) return false;
   return now.getTime() >= new Date(date).getTime();
 }

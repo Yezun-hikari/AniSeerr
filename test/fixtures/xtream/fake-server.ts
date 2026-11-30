@@ -129,17 +129,21 @@ export async function startFakeXtream(): Promise<FakeXtream> {
     let pos = 0;
     const pump = () => {
       if (res.destroyed) return finish();
+      const next = Math.min(limit, pos + chunk);
+      const piece = body.subarray(pos, next);
+      pos = next;
       if (pos >= limit) {
+        // Finish in the same tick as the last bytes so the client never sees "complete" before we do.
+        finish();
         if (limit < body.length) {
+          res.write(piece);
           res.destroy();
         } else {
-          res.end();
+          res.end(piece);
         }
-        return finish();
+        return;
       }
-      const next = Math.min(limit, pos + chunk);
-      res.write(body.subarray(pos, next));
-      pos = next;
+      res.write(piece);
       if (f.chunkDelayMs) setTimeout(pump, f.chunkDelayMs);
       else setImmediate(pump);
     };

@@ -298,11 +298,13 @@ export class XtreamDownloader {
   private async limit(): Promise<number> {
     const maxParallel = Math.max(1, this.settings.get().xtreamMaxParallel);
     const now = Date.now();
-    if (!this.connInfo || now - this.connInfo.at > this.connInfoTtlMs) {
+    // Re-probe only while idle: active_cons then counts foreign streams only (a player in the
+    // household). While our downloads run, the panel's count would include them with some lag.
+    if (!this.connInfo || (this.active === 0 && now - this.connInfo.at > this.connInfoTtlMs)) {
       try {
+        const ours = this.active;
         const info = await this.client.authenticate();
-        // active_cons includes our own running downloads at probe time.
-        const foreign = Math.max(0, (info.activeCons ?? 0) - this.active);
+        const foreign = Math.max(0, (info.activeCons ?? 0) - ours);
         this.connInfo = { at: now, max: info.maxConnections && info.maxConnections > 0 ? info.maxConnections : null, foreign };
       } catch (err) {
         this.log.debug(`connection info unavailable: ${(err as Error).message}`);

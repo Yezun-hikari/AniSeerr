@@ -153,6 +153,14 @@ describe('catalog refresh', () => {
     expect(adapter.catalog.lastRefreshAt()).not.toBeNull();
   });
 
+  it('start() refreshes a stale catalog in the background, stop() ends the timer', async () => {
+    const a = new XtreamAdapter(db, { get: () => settings }, { client: { retries: 0 }, catalog: { initialDelayMs: 0 } });
+    a.start();
+    for (let i = 0; i < 100 && !a.catalog.lastRefreshAt(); i++) await new Promise((r) => setTimeout(r, 10));
+    await a.stop();
+    expect(a.catalog.count('vod')).toBe(9);
+  });
+
   it('keeps the old catalog when a refresh fails', async () => {
     await adapter.catalog.refresh();
     server.api.set('get_series', () => [500, '{}']);
