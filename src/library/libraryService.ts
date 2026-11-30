@@ -251,7 +251,7 @@ export class LibraryService {
     if (!series) return { deletedFiles: [], removedFolder: false };
     let result: DeleteResult = { deletedFiles: [], removedFolder: false };
     if (opts.deleteFiles) {
-      const files = this.repos.files.episodeFilesBySeries(seriesId).map((f) => f.path);
+      const files = this.repos.files.episodeFilesBySeries(seriesId);
       result = await this.deleteOwned(series.path, files, `tvdbid-${series.tvdbId}`);
     }
     this.repos.series.delete(seriesId);
@@ -298,7 +298,7 @@ export class LibraryService {
     let result: DeleteResult = { deletedFiles: [], removedFolder: false };
     if (opts.deleteFiles) {
       const file = this.repos.files.movieFileByMovie(movieId);
-      result = await this.deleteOwned(movie.path, file ? [file.path] : [], `tmdbid-${movie.tmdbId}`);
+      result = await this.deleteOwned(movie.path, file ? [file] : [], `tmdbid-${movie.tmdbId}`);
     }
     this.repos.movies.delete(movieId);
     this.log.info(`Movie deleted: ${movie.title} (deleteFiles=${opts.deleteFiles})`);
@@ -313,15 +313,21 @@ export class LibraryService {
 
   /**
    * Deletes only:
-   *  1. the tracked files, and only when they lie strictly inside a configured root folder;
+   *  1. the tracked files AniSeerr owns (not source 'aniworld'), and only when they lie strictly
+   *     inside a configured root folder;
    *  2. the item folder recursively, but only when it is a DIRECT child of a root folder and its name
    *     carries our id marker (`[tvdbid-…]` / `[tmdbid-…]`), i.e. a folder AniSeerr created;
    *  otherwise, empty directories left behind (season folders, item folder) inside the root folder.
-   * Nothing outside root folders is ever touched.
+   * Nothing outside root folders is ever touched. Files of the AniWorld-Downloader are never deleted
+   * (PLAN §15): only their rows go away, and a folder that contains such a file is left alone.
    */
-  private async deleteOwned(itemPath: string, files: string[], marker: string): Promise<DeleteResult> {
+  private async deleteOwned(itemPath: string, files: { path: string; source: string }[], marker: string): Promise<DeleteResult> {
     const deletedFiles: string[] = [];
-    for (const f of files) {
+    for (const { path: f, source } of files) {
+      if (source === 'aniworld') {
+        this.log.info(`Keeping AniWorld-Downloader file: ${f}`);
+        continue;
+      }
       if (!this.insideAnyRoot(f)) {
         this.log.warn(`Not deleting file outside root folders: ${f}`);
         continue;
@@ -334,6 +340,11 @@ export class LibraryService {
       }
     }
     let removedFolder = false;
+    const foreign = this.repos.files.foreignPaths().filter((p) => p === itemPath || isStrictlyInside(itemPath, p));
+    if (foreign.length) {
+      this.log.info(`Keeping folder ${itemPath}: it contains ${foreign.length} AniWorld-Downloader file(s)`);
+      return { deletedFiles, removedFolder };
+    }
     const root = this.repos.rootFolders.containing(itemPath);
     const isDirectChild = !!root && path.dirname(path.resolve(itemPath)) === path.resolve(cleanRootPath(root.path));
     const ownFolder = isDirectChild && path.basename(itemPath).includes(`[${marker}]`) && this.insideAnyRoot(itemPath);
