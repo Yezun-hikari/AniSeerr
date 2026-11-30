@@ -1,0 +1,8 @@
+{
+  "id": 2, "season_number": 1, "name": "East Blue", "air_date": "1999-10-20",
+  "episodes": [
+    {"id": 1001, "air_date": "1999-10-20", "episode_number": 1, "season_number": 1, "name": "Ich bin Ruffy!", "overview": "Der Anfang.", "runtime": 24, "show_id": 37854},
+    {"id": 1002, "air_date": null, "episode_number": 2, "season_number": 1, "name": "", "overview": "", "show_id": 37854},
+    {"id": 1003, "air_date": "1999-11-17", "season_number": 1, "name": "broken – no number"}
+  ]
+}

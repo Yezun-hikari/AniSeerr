@@ -1,0 +1,31 @@
+{
+  "id": 128,
+  "imdb_id": "tt0119698",
+  "title": "Prinzessin Mononoke",
+  "original_title": "もののけ姫",
+  "overview": "Ein junger Krieger…",
+  "release_date": "1997-07-12",
+  "runtime": 134,
+  "status": "Released",
+  "genres": [{"id": 16, "name": "Animation"}, {"id": 14, "name": "Fantasy"}],
+  "poster_path": "/cMYCDADoLKLbB83g4WnJegaZimC.jpg",
+  "release_dates": {"results": [
+    {"iso_3166_1": "JP", "release_dates": [{"certification": "", "release_date": "1997-07-12T00:00:00.000Z", "type": 3}]},
+    {"iso_3166_1": "DE", "release_dates": [
+      {"certification": "12", "release_date": "2001-04-26T00:00:00.000Z", "type": 3},
+      {"certification": "12", "release_date": "2002-03-01T00:00:00.000Z", "type": 5},
+      {"certification": "12", "release_date": "2014-06-20T00:00:00.000Z", "type": 4}
+    ]},
+    {"iso_3166_1": "US", "release_dates": [{"certification": "PG-13", "release_date": "2000-12-19T00:00:00.000Z", "type": 5}]}
+  ]},
+  "external_ids": {"imdb_id": "tt0119698"},
+  "keywords": {"keywords": [{"id": 210024, "name": "anime"}, {"id": 818, "name": "based on manga"}]},
+  "alternative_titles": {"id": 128, "titles": [
+    {"iso_3166_1": "JP", "title": "Mononoke Hime", "type": "Romaji"},
+    {"iso_3166_1": "US", "title": "Princess Mononoke", "type": ""}
+  ]},
+  "translations": {"translations": [
+    {"iso_3166_1": "US", "iso_639_1": "en", "name": "English", "english_name": "English", "data": {"title": "Princess Mononoke", "overview": ""}},
+    {"iso_3166_1": "DE", "iso_639_1": "de", "name": "Deutsch", "english_name": "German", "data": {"title": "Prinzessin Mononoke", "overview": ""}}
+  ]}
+}
