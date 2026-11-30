@@ -237,3 +237,15 @@ Die Seerr-Scanner-Jobs werden im E2E-Test manuell angestoßen (Seerr-Job-Route w
 
 ## 13. Phase 4: Unabhängige Prüfung
 Ein Review-Agent, der keinen Code geschrieben hat, prüft jede Fake-API-Antwort gegen die Research-Dokumente, ergänzt Contract-Tests mit Seerr-abgeleiteten Beispielen und baut den E2E-Test (§10). Gefundene Abweichungen werden behoben und erneut geprüft. Fertig erst wenn: Typecheck, Lint, Unit, Integration, E2E grün und `linux/arm64`-Image baut. Was nicht testbar war, steht in der Abschlussmeldung.
+
+## 14. Entscheidungen (2026-11-30, nach Rückmeldung)
+
+| Frage | Entscheidung |
+|---|---|
+| 1 Xtream ohne TMDB-ID | Exakter Treffer (normalisierter Titel + Jahr) wird automatisch übernommen; alles andere nur manuell. |
+| 2 Sprache bei Xtream | Kategorie→Sprache-Zuordnung in der UI; Kategorien ohne Zuordnung gelten als „German Dub“. |
+| 3 Pfade | Wie vorgeschlagen: `/media/movies`, `/media/tv`, `/media/anime`, `/downloads/aniworld` (Container-Pfade, im Compose auf Host-Pfade gemappt). |
+| 4 Qualitätsprofile | Ein Profil „Any“. |
+| 5 Auto-Neusuche | Alle 12 h, maximal 14 Tage. |
+| 6 Secrets | Klartext in SQLite wie Sonarr; DB-Datei `0600`; per Env gesetzte Secrets werden nie in die DB geschrieben; UI gibt Secrets nie zurück; Logs maskieren. |
+| 7 AniWorld | API-Key mit Scope `write`. |
