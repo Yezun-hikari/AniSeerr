@@ -95,7 +95,7 @@ describe('new TMDB season of a series that was "Ended" when it was added', () =>
   // monitored or downloaded, and the Sonarr scan keeps the season unavailable forever. Real Sonarr refreshes
   // ended series at least every 30 days (ShouldRefreshSeries.cs:L23-L27). Fix idea: refresh ended series too
   // (e.g. every 7–30 days), or refresh on a Seerr request (PUT /series) when the lookup is older than N days.
-  it.fails('library refresh still picks up the new season (Sonarr: ended series refresh at least every 30 days)', async () => {
+  it('library refresh still picks up the new season (Sonarr: ended series refresh at least every 30 days)', async () => {
     const { seasons, jobs } = await scenario(h, 'Ended');
     expect(seasons.map((s) => s.seasonNumber)).toContain(3);
     expect(jobs).toHaveLength(2);
