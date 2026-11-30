@@ -31,8 +31,11 @@ services:
       - /srv/media/movies:/media/movies
       - /srv/media/tv:/media/tv
       - /srv/media/anime:/media/anime
-      # Download folder of the AniWorld-Downloader (shared, so AniSeerr can import finished files).
-      - /srv/downloads/aniworld:/downloads/aniworld
+      # Download folder of the AniWorld-Downloader, READ-ONLY: AniSeerr never moves or deletes its files,
+      # it only checks that a finished download exists and registers it where it is (= ANIWORLD_DOWNLOAD_PATH).
+      # Custom paths of the downloader: mount them read-only at the SAME path as in the downloader container.
+      # Jellyfin needs these folders as libraries too.
+      - /srv/downloads/aniworld:/downloads/aniworld:ro
     restart: unless-stopped
     depends_on:
       - aniworld
