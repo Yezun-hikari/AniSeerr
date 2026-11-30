@@ -110,7 +110,7 @@ async function http(method, url, { body, headers = {}, expect, cookie } = {}) {
   try {
     res = await fetch(url, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
   } catch (err) {
-    throw new Error(`${method} ${url} → network error: ${err.cause?.code ?? err.message}`);
+    throw new Error(`${method} ${url} → network error: ${err.cause?.code ?? err.message}`, { cause: err });
   }
   const text = await res.text();
   let json;
