@@ -1,0 +1,48 @@
+# AniSeerr + AniWorld-Downloader. Seerr and Jellyfin are assumed to run already
+# (put them on the same Docker network, or use the host IP in Seerr).
+services:
+  aniseerr:
+    image: ghcr.io/yezun-hikari/aniseerr:latest
+    container_name: aniseerr
+    # Must be able to write into your media library. Match the owner of your library folders (id -u / id -g).
+    user: "1000:1000"
+    ports:
+      - "5010:5010"
+    environment:
+      - TZ=Europe/Berlin
+      # Web-UI password. Empty disables the login (not recommended).
+      - ADMIN_PASSWORD=change-me
+      # Long random string (openssl rand -hex 32) so logins survive restarts.
+      - SESSION_SECRET=change-me
+      # Optional: fixed API key for Seerr. Empty = generated, shown in the AniSeerr settings.
+      - ARR_API_KEY=
+      # TMDB API key (v3 key or v4 read access token), https://www.themoviedb.org/settings/api
+      - TMDB_API_KEY=
+      # Optional: Xtream account (can also be set in the UI).
+      - XTREAM_URL=
+      - XTREAM_USERNAME=
+      - XTREAM_PASSWORD=
+      # AniWorld-Downloader API (key with scope "write", created in its UI under Settings → API Keys).
+      - ANIWORLD_URL=http://aniworld:8080
+      - ANIWORLD_API_KEY=
+    volumes:
+      - ./aniseerr-data:/data
+      # Jellyfin libraries (same host folders Jellyfin uses). Paths inside the container are the Seerr root folders.
+      - /srv/media/movies:/media/movies
+      - /srv/media/tv:/media/tv
+      - /srv/media/anime:/media/anime
+      # Download folder of the AniWorld-Downloader (shared, so AniSeerr can import finished files).
+      - /srv/downloads/aniworld:/downloads/aniworld
+    restart: unless-stopped
+    depends_on:
+      - aniworld
+
+  aniworld:
+    image: ghcr.io/phoenixthrush/aniworld-downloader:latest
+    container_name: aniworld
+    ports:
+      - "8080:8080"
+    volumes:
+      - /srv/downloads/aniworld:/app/Downloads
+      - ./aniworld-data:/home/aniworld/.aniworld
+    restart: unless-stopped
