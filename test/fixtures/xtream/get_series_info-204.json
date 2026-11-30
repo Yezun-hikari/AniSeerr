@@ -1,0 +1,6 @@
+{"seasons":[],
+ "info":[{"name":"Specials Show","tmdb_id":"3333"}],
+ "episodes":[
+  [{"id":"8000","episode_num":1,"title":"Special 1","container_extension":"mp4"}],
+  [{"id":"8001","episode_num":1,"title":"E1","container_extension":"mp4"},{"id":"8002","episode_num":2,"title":"E2","container_extension":"mp4"}]
+ ]}

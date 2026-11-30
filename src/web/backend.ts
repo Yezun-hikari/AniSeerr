@@ -17,11 +17,10 @@ import type { SourceName } from '../domain/types.ts';
 
 /** Throw from a backend method to answer with this HTTP status and (German) message. */
 export class UiBackendError extends Error {
-  constructor(
-    readonly status: 400 | 404 | 409 | 502,
-    message: string,
-  ) {
+  readonly status: 400 | 404 | 409 | 502;
+  constructor(status: 400 | 404 | 409 | 502, message: string) {
     super(message);
+    this.status = status;
     this.name = 'UiBackendError';
   }
 }
