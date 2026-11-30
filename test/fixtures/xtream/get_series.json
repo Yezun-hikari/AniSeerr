@@ -1,0 +1,7 @@
+[
+ {"num":1,"name":"Frieren","series_id":201,"cover":"","plot":"","releaseDate":"2023-09-29","last_modified":"1530461599","rating":"7","backdrop_path":["x"],"episode_run_time":"24","category_id":"20","tmdb":"209867"},
+ {"num":2,"name":"Attack on Titan","series_id":"202","releaseDate":"","backdrop_path":"","category_id":null,"tmdb_id":1429},
+ {"num":3,"name":"Dr. Stone (2019)","series_id":203,"backdrop_path":null,"category_id":"20","tmdb":""},
+ {"num":4,"name":"Specials Show","series_id":204,"category_id":"20","tmdb":"3333","release_date":"2015"},
+ {"num":5,"name":"Frieren","series_id":205,"releaseDate":"2023-09-29","category_id":"21","tmdb_id":"209867"}
+]

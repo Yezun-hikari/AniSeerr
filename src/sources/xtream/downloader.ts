@@ -241,7 +241,7 @@ export class XtreamDownloader {
       }
       const eta =
         j.state === 'downloading' && j.bytesTotal && j.speed && j.speed > 0
-          ? Math.max(0, Math.round((j.bytesTotal - j.bytesDone) / j.speed))
+          ? Math.max(0, Math.ceil((j.bytesTotal - j.bytesDone) / j.speed))
           : null;
       out.set(id, {
         state: j.state,

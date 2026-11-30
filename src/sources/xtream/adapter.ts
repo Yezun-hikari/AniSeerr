@@ -134,11 +134,11 @@ export class XtreamAdapter implements SourceAdapter {
     return tmdbId;
   }
 
-  private rank(kind: CatalogKind, titles: string[], year: number | null, exclude?: number): { row: CatalogRow; score: number }[] {
+  /** Similarity ranking for suggestions (never auto-accepted). Includes entries tagged with other TMDB ids. */
+  private rank(kind: CatalogKind, titles: string[], year: number | null): { row: CatalogRow; score: number }[] {
     const scored: { row: CatalogRow; score: number }[] = [];
     for (const row of this.catalog.all(kind)) {
       if (this.langOf(kind, row.categoryId) === 'ignore') continue;
-      if (exclude && row.tmdbId && row.tmdbId !== exclude) continue;
       const score = scoreCandidate(row.name, rowYear(row), titles, year);
       if (score >= MIN_SCORE) scored.push({ row, score });
     }
@@ -215,7 +215,7 @@ export class XtreamAdapter implements SourceAdapter {
     }
 
     // 3. Info lookups for the best candidates without TMDB id in the list.
-    const ranked = this.rank(kind, titles, year, tmdbId);
+    const ranked = this.rank(kind, titles, year);
     const verified: CatalogRow[] = [];
     let lookups = 0;
     for (const { row } of ranked) {
