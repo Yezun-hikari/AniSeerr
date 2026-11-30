@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # Multi-arch (linux/amd64, linux/arm64).
 # AniSeerr has no native modules (node:sqlite is built into Node 22), so every RUN step
 # executes natively on the build machine ($BUILDPLATFORM) and the target stage only
@@ -34,4 +33,4 @@ EXPOSE 5010
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD wget -qO- "http://127.0.0.1:${PORT}/healthz" >/dev/null || exit 1
-CMD ["node", "dist/main.js"]
+CMD ["node", "--no-warnings=ExperimentalWarning", "dist/main.js"]

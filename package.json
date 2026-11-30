@@ -13,7 +13,7 @@
     "build:server": "tsc -p tsconfig.build.json",
     "build:ui": "vite build --config ui/vite.config.ts",
     "dev": "node --watch --experimental-transform-types --no-warnings=ExperimentalWarning src/main.ts",
-    "start": "node dist/main.js",
+    "start": "node --no-warnings=ExperimentalWarning dist/main.js",
     "typecheck": "tsc --noEmit && tsc --noEmit -p ui/tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run",
