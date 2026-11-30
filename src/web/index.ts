@@ -101,6 +101,8 @@ export async function registerWeb(app: FastifyInstance, deps: WebDeps): Promise<
       if (/^\/api\//i.test(url)) return reply.code(404).send({ error: 'Nicht gefunden' });
       return reply.code(404).send();
     }
+    // Missing asset files (e.g. stale hashed bundle names) get a real 404, not index.html.
+    if (/\.[a-z0-9]{1,8}$/i.test(url)) return reply.code(404).type('text/plain; charset=utf-8').send('Nicht gefunden');
     if (!hasUi) {
       return reply
         .code(503)

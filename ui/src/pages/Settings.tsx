@@ -363,8 +363,8 @@ function ArrKeySection() {
       <ol class="instructions">
         <li>
           In Seerr unter <em>Einstellungen → Dienste</em> <strong>als Sonarr hinzufügen</strong>: Host <code>{host}</code> (bzw.
-          Container-Name), Port <code>5010</code>, URL Base <code>/sonarr</code>, API-Key wie oben. Für Anime dasselbe
-          Root-Folder-/Anime-Profil wählen.
+          Container-Name), Port <code>5010</code>, URL Base <code>/sonarr</code>, API-Key wie oben. Als Anime-Root-Folder den
+          Anime-Pfad wählen.
         </li>
         <li>
           <strong>Als Radarr hinzufügen</strong>: gleicher Host und Port, URL Base <code>/radarr</code>, gleicher API-Key.
