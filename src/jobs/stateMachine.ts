@@ -11,7 +11,7 @@ const TRANSITIONS: Record<JobState, readonly JobState[]> = {
   not_found: ['searching', 'found', 'cancelled'],
   queued: ['downloading', 'importing', 'failed', 'cancelled', 'queued', 'searching'],
   downloading: ['importing', 'failed', 'cancelled', 'queued', 'downloading'],
-  importing: ['imported', 'failed', 'cancelled'],
+  importing: ['imported', 'failed', 'cancelled', 'queued'],
   imported: ['requested', 'searching'],
   failed: ['searching', 'found', 'cancelled'],
   cancelled: ['requested', 'searching', 'found'],
@@ -25,6 +25,8 @@ const TRANSITIONS: Record<JobState, readonly JobState[]> = {
  * - queued → searching / found → searching: the source refused the enqueue → try the next source.
  * - not_found/failed/cancelled → found: manual correction sets a match directly.
  * - imported → requested/searching: file deleted on disk or "search again" forced by the user.
+ * - importing → queued: restart recovery (import interrupted) or the source forgot the finished download;
+ *   the download is re-polled / re-enqueued (Xtream finds the finished temp file, AniWorld reports completed).
  */
 
 export class InvalidTransitionError extends Error {

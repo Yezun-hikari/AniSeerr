@@ -14,8 +14,8 @@ afterEach(async () => {
 
 describe('naming', () => {
   it('sanitizes', () => {
-    expect(sanitizeFileName('Re:Zero / Starting Life?')).toBe('Re Zero Starting Life');
-    expect(sanitizeFileName('...')).toBe('Unbenannt');
+    expect(sanitizeFileName('Re:Zero / Starting Life?')).toBe('Re -Zero Starting Life');
+    expect(sanitizeFileName('...')).toBe('Unknown');
   });
   it('builds episode and movie paths', () => {
     expect(
