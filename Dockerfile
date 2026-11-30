@@ -1,7 +1,10 @@
 # syntax=docker/dockerfile:1
-# Multi-arch (linux/amd64, linux/arm64). No native modules: node:sqlite is built into Node 22.
+# Multi-arch (linux/amd64, linux/arm64).
+# AniSeerr has no native modules (node:sqlite is built into Node 22), so every RUN step
+# executes natively on the build machine ($BUILDPLATFORM) and the target stage only
+# copies files. Cross-building for the Raspberry Pi therefore needs no QEMU emulation.
 
-FROM node:22-alpine AS build
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -10,17 +13,22 @@ COPY src ./src
 COPY ui ./ui
 RUN npm run build
 
+FROM --platform=$BUILDPLATFORM node:22-alpine AS prod-deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force && mkdir -p /out/data
+
 FROM node:22-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production \
     PORT=5010 \
     DATA_DIR=/data
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+COPY package.json ./
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/ui/dist ./ui/dist
-RUN mkdir -p /data && chown node:node /data
-# Runs as uid/gid 1000 by default; override with `user:` in compose to match your media library owner.
+COPY --from=prod-deps --chown=node:node /out/data /data
+# Runs as uid/gid 1000 ("node") by default; override with `user:` in compose to match your media library owner.
 USER node
 EXPOSE 5010
 VOLUME ["/data"]
