@@ -38,8 +38,11 @@ import type {
   SeriesWanted,
   SourceAdapter,
 } from '../../domain/contracts.ts';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   AniworldClient,
+  type AniworldCustomPath,
   type AniworldEpisode,
   type AniworldFfmpegProgress,
   type AniworldQueueItem,
@@ -170,6 +173,8 @@ export class AniworldAdapter implements SourceAdapter {
   private readonly refHints = new Map<string, RefHint>();
   /** `${queueId}|${normalizedEpisodeUrl}` cancelled locally while the queue item continues. In-memory. */
   private readonly cancelledLocally = new Set<string>();
+  /** Download roots already reported as not visible (warn once per root). */
+  private readonly warnedUnmounted = new Set<string>();
 
   constructor(private readonly opts: AniworldAdapterOptions) {
     this.log = opts.logger ?? createLogger('aniworld');
@@ -238,6 +243,71 @@ export class AniworldAdapter implements SourceAdapter {
   }
   private episodes(seasonUrl: string, seriesUrl?: string): Promise<AniworldEpisode[]> {
     return this.cache.get(`episodes|${normalizeUrl(seasonUrl)}`, () => this.client().episodes(seasonUrl, seriesUrl));
+  }
+  private customPathList(): Promise<AniworldCustomPath[]> {
+    return this.cache.get('custom-paths', () => this.client().customPaths());
+  }
+
+  // ---------------------------------------------------------------- download paths
+
+  /**
+   * `custom_path_id` for a download found on `site` (GitHub issue #9). An explicitly configured
+   * id (settings.aniworldCustomPathId) wins for every site. With "Standard" (null) the first custom
+   * path whose `default_sites` (CSV of site keys) lists the site is used – the downloader applies
+   * `default_sites` only in its own web UI, never server-side (web/paths.py `base_for`). No match or
+   * `/api/custom-paths` unreadable → null (the downloader's general default path).
+   */
+  async customPathIdFor(site: AniworldSite): Promise<number | null> {
+    const configured = this.opts.settings().aniworldCustomPathId;
+    if (configured !== null && configured !== undefined) return configured;
+    try {
+      const list = await this.customPathList();
+      const hit = list.find((c) =>
+        (c.default_sites ?? '')
+          .split(',')
+          .map((x) => x.trim().toLowerCase())
+          .includes(site),
+      );
+      return hit ? hit.id : null;
+    } catch (err) {
+      this.log.warn(`/api/custom-paths nicht lesbar – nehme den Standardpfad des Downloaders: ${errMsg(err)}`);
+      return null;
+    }
+  }
+
+  /**
+   * Where AniSeerr looks for the files of a queue item: `primary` is the item's download root as seen
+   * from AniSeerr (mapped custom path, else settings.aniworldDownloadPath); `roots` adds the default
+   * path as a fallback.
+   */
+  private async locationFor(item: AniworldQueueItem): Promise<{ primary: string; roots: string[] }> {
+    const local = this.opts.settings().aniworldDownloadPath;
+    let primary = local;
+    if (item.custom_path_id) {
+      const list = await this.customPathList().catch((err: unknown) => {
+        this.log.warn(`/api/custom-paths nicht lesbar: ${errMsg(err)}`);
+        return [] as AniworldCustomPath[];
+      });
+      const cp = list.find((c) => c.id === item.custom_path_id);
+      if (cp) primary = mapDownloaderPath(cp.path, this.downloaderRoot, local);
+    }
+    return { primary, roots: [...new Set([primary, local])] };
+  }
+
+  private rootVisible(root: string): boolean {
+    try {
+      if (fs.statSync(root).isDirectory()) return true;
+    } catch {
+      /* missing */
+    }
+    if (!this.warnedUnmounted.has(root)) {
+      this.warnedUnmounted.add(root);
+      this.log.warn(
+        `AniWorld-Downloadordner ${root} ist in AniSeerr nicht sichtbar – fertige Downloads werden laut Queue-Status ohne Prüfung eingetragen. ` +
+          'Den Download-Ordner des Downloaders read-only einbinden (gleicher Pfad bzw. ANIWORLD_DOWNLOAD_PATH), damit AniSeerr die Dateien prüfen kann.',
+      );
+    }
+    return false;
   }
 
   // ---------------------------------------------------------------- site order / languages
@@ -579,14 +649,14 @@ export class AniworldAdapter implements SourceAdapter {
   async enqueue(requests: DownloadRequest[]): Promise<Map<number, EnqueueResult>> {
     const out = new Map<number, EnqueueResult>();
     const s = this.opts.settings();
-    const groups = new Map<string, { seriesUrl: string; language: Language; reqs: DownloadRequest[] }>();
+    const groups = new Map<string, { seriesUrl: string; site: AniworldSite; language: Language; reqs: DownloadRequest[] }>();
     for (const req of requests) {
       if (req.ref.source !== 'aniworld') {
         out.set(req.jobId, { ok: false, error: 'Keine AniWorld-Referenz' });
         continue;
       }
       const key = `${normalizeUrl(req.ref.seriesUrl)}|${req.language}`;
-      const g = groups.get(key) ?? { seriesUrl: req.ref.seriesUrl, language: req.language, reqs: [] };
+      const g = groups.get(key) ?? { seriesUrl: req.ref.seriesUrl, site: req.ref.site, language: req.language, reqs: [] };
       g.reqs.push(req);
       groups.set(key, g);
     }
@@ -604,6 +674,7 @@ export class AniworldAdapter implements SourceAdapter {
         }
       }
       const title = await this.titleFor(g.seriesUrl, sorted[0]!.title);
+      const customPathId = await this.customPathIdFor(g.site);
       try {
         const queueId = await this.client().download({
           episodes: urls,
@@ -611,9 +682,9 @@ export class AniworldAdapter implements SourceAdapter {
           provider: s.aniworldProvider,
           title,
           series_url: g.seriesUrl,
-          custom_path_id: s.aniworldCustomPathId,
+          custom_path_id: customPathId,
         });
-        this.log.info(`AniWorld-Queue #${queueId}: "${title}" ${urls.length} Episode(n), ${g.language}`);
+        this.log.info(`AniWorld-Queue #${queueId}: "${title}" ${urls.length} Episode(n), ${g.language}, Pfad ${customPathId ?? 'Standard'}`);
         for (const r of g.reqs) out.set(r.jobId, { ok: true, downloadId: makeDownloadId(queueId, (r.ref as AniworldEpisodeRef | AniworldMovieRef).episodeUrl) });
       } catch (err) {
         const error = errMsg(err);
@@ -651,31 +722,18 @@ export class AniworldAdapter implements SourceAdapter {
     const queue = await this.client().queue(); // throws on connection errors – the caller keeps the job state
     const items = new Map(queue.items.map((i) => [i.id, i]));
     const fileIndex = new Map<string, FileEntry[]>();
-    let customPaths: Promise<Map<number, string>> | null = null;
-    const filesFor = async (item: AniworldQueueItem): Promise<FileEntry[]> => {
-      const s = this.opts.settings();
-      const roots = [s.aniworldDownloadPath];
-      if (item.custom_path_id) {
-        customPaths ??= this.client()
-          .customPaths()
-          .then((list) => new Map(list.map((c) => [c.id, mapDownloaderPath(c.path, this.downloaderRoot, s.aniworldDownloadPath)])))
-          .catch((err: unknown) => {
-            this.log.warn(`/api/custom-paths nicht lesbar: ${errMsg(err)}`);
-            return new Map<number, string>();
-          });
-        const mapped = (await customPaths).get(item.custom_path_id);
-        if (mapped) roots.unshift(mapped);
-      }
-      const all: FileEntry[] = [];
-      for (const root of roots) {
+    const filesFor = async (item: AniworldQueueItem): Promise<ItemFiles> => {
+      const loc = await this.locationFor(item);
+      const files: FileEntry[] = [];
+      for (const root of loc.roots) {
         let list = fileIndex.get(root);
         if (!list) {
           list = listVideoFiles([root], { maxDepth: this.fileSearchDepth });
           fileIndex.set(root, list);
         }
-        all.push(...list);
+        files.push(...list);
       }
-      return all;
+      return { ...loc, files };
     };
 
     for (const { id, p } of parsed) {
@@ -698,7 +756,7 @@ export class AniworldAdapter implements SourceAdapter {
     item: AniworldQueueItem,
     episodeUrl: string,
     ffmpeg: AniworldFfmpegProgress | null,
-    filesFor: (item: AniworldQueueItem) => Promise<FileEntry[]>,
+    filesFor: (item: AniworldQueueItem) => Promise<ItemFiles>,
   ): Promise<DownloadStatus> {
     const episodes = item.episodes ?? [];
     const idx = episodes.findIndex((u) => sameEpisodeUrl(u, episodeUrl));
@@ -708,10 +766,22 @@ export class AniworldAdapter implements SourceAdapter {
       ? mask(`AniWorld: ${failure.error || 'Download fehlgeschlagen'}${failure.captcha_url ? ` (Captcha lösen: ${failure.captcha_url})` : ''}`)
       : null;
 
-    const locate = async (): Promise<string | null> => {
+    let searched: ItemFiles | null = null;
+    const locate = async (): Promise<DownloadStatus | null> => {
       const hint = this.refHints.get(normalizeUrl(episodeUrl)) ?? hintFromUrl(episodeUrl);
-      const files = await filesFor(item);
-      return findDownloadedFile(files, { title: item.title, season: hint.season, episodes: hint.episodes, episodeUrl });
+      searched = await filesFor(item);
+      const file = findDownloadedFile(searched.files, { title: item.title, season: hint.season, episodes: hint.episodes, episodeUrl });
+      if (!file) return null;
+      const root = searched.roots.find((r) => isInsideDir(r, file));
+      return { state: 'completed', progress: 1, filePath: file, relativePath: root ? path.relative(path.resolve(root), path.resolve(file)) : path.basename(file) };
+    };
+    /**
+     * Downloader says the episode is done but its folder is not mounted into AniSeerr: trust the queue
+     * status (no episode error) and register a placeholder – the file itself stays untouched anyway.
+     */
+    const trusted = (): DownloadStatus | null => {
+      if (!searched || this.rootVisible(searched.primary)) return null;
+      return { state: 'completed', progress: 1, filePath: placeholderPath(item.id, episodeUrl), relativePath: null, fileVerified: false };
     };
 
     switch (item.status) {
@@ -719,10 +789,7 @@ export class AniworldAdapter implements SourceAdapter {
         return { state: 'queued', progress: 0 };
       case 'running': {
         if (failMsg) return { state: 'failed', error: failMsg };
-        if (idx < item.current_episode) {
-          const file = await locate();
-          return file ? { state: 'completed', progress: 1, filePath: file } : { state: 'downloading', progress: 1 };
-        }
+        if (idx < item.current_episode) return (await locate()) ?? { state: 'downloading', progress: 1 };
         if (idx === item.current_episode) {
           const pct = ffmpeg?.active ? Math.max(0, Math.min(100, ffmpeg.percent)) / 100 : 0;
           return { state: 'downloading', progress: pct };
@@ -734,12 +801,15 @@ export class AniworldAdapter implements SourceAdapter {
       case 'cancelled': {
         if (failMsg) return { state: 'failed', error: failMsg };
         if (item.status === 'cancelled' && idx >= item.current_episode) return { state: 'failed', error: 'Im AniWorld-Downloader abgebrochen' };
-        const file = await locate();
-        if (file) return { state: 'completed', progress: 1, filePath: file };
+        const found = await locate();
+        if (found) return found;
         if (item.status === 'failed') return { state: 'failed', error: 'AniWorld-Downloader meldet "failed" ohne Episodenfehler' };
+        const trust = trusted();
+        if (trust) return trust;
+        const roots = (searched as ItemFiles | null)?.roots ?? [this.opts.settings().aniworldDownloadPath];
         return {
           state: 'failed',
-          error: `Download laut AniWorld fertig, aber Datei nicht gefunden (gesucht in ${this.opts.settings().aniworldDownloadPath}, Titel "${item.title}")`,
+          error: `Download laut AniWorld fertig, aber Datei nicht gefunden (gesucht in ${roots.join(', ')}, Titel "${item.title}")`,
         };
       }
     }
@@ -777,6 +847,23 @@ export class AniworldAdapter implements SourceAdapter {
 }
 
 // ------------------------------------------------------------------ helpers
+
+interface ItemFiles {
+  /** The queue item's download root as seen from AniSeerr. */
+  primary: string;
+  roots: string[];
+  files: FileEntry[];
+}
+
+/** Registered path for a download whose file AniSeerr cannot see (downloader folders not mounted). */
+export function placeholderPath(queueId: number, episodeUrl: string): string {
+  return `aniworld://${queueId}/${episodeUrl}`;
+}
+
+function isInsideDir(dir: string, file: string): boolean {
+  const rel = path.relative(path.resolve(dir), path.resolve(file));
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
 
 function aniworldSeriesOverride(
   ov: MatchOverride | null,

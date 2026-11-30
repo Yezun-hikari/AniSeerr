@@ -34,7 +34,7 @@ import type {
   SeriesRow,
   SourceName,
 } from '../domain/types.ts';
-import { Importer } from '../importer/importer.ts';
+import { Importer, type ImportOptions } from '../importer/importer.ts';
 import type { Library } from '../library/index.ts';
 import { JobRepo, type JobPatch } from './jobRepo.ts';
 
@@ -831,7 +831,7 @@ export class JobEngine implements JobControl {
           cur = this.jobs.transition(job.id, 'importing', 'Download fertig, Import läuft', { ...p, bytesDone: p.bytesTotal ?? job.bytesTotal, etaAt: null }, job.state);
         }
         if (!cur) return;
-        await this.runImport(cur, st.filePath);
+        await this.runImport(cur, st.filePath, { relativePath: st.relativePath ?? null, verified: st.fileVerified !== false });
         return;
       }
       default:
@@ -839,8 +839,8 @@ export class JobEngine implements JobControl {
     }
   }
 
-  private async runImport(job: JobRow, filePath: string): Promise<void> {
-    const res = await this.importer.importFile(job, filePath);
+  private async runImport(job: JobRow, filePath: string, opts: ImportOptions = {}): Promise<void> {
+    const res = await this.importer.importFile(job, filePath, opts);
     if (res.ok) {
       this.jobs.transition(job.id, 'imported', `Importiert: ${res.path}`, { lastError: null, nextAttemptAt: null, etaAt: null }, 'importing');
     } else {

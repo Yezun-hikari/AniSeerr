@@ -118,4 +118,17 @@ export class FileRepo {
   deleteMovieFile(id: number): void {
     this.db.prepare('DELETE FROM movie_files WHERE id = ?').run(id);
   }
+
+  // ------------------------------------------------------------ ownership
+
+  /**
+   * Paths of all files that belong to the AniWorld-Downloader (source 'aniworld'). AniSeerr never
+   * deletes, moves or renames them (PLAN §15); used to protect folders that contain them.
+   */
+  foreignPaths(): string[] {
+    const rows = this.db
+      .prepare(`SELECT path FROM episode_files WHERE source = 'aniworld' UNION SELECT path FROM movie_files WHERE source = 'aniworld'`)
+      .all() as Row[];
+    return rows.map((r) => String(r.path));
+  }
 }

@@ -174,8 +174,18 @@ export interface DownloadStatus {
   /** 0..1 when bytes are unknown (AniWorld). */
   progress?: number | null;
   etaSeconds?: number | null;
-  /** Set when completed: absolute path visible to AniSeerr. */
+  /**
+   * Set when completed: absolute path visible to AniSeerr. AniWorld with unmounted downloader folders:
+   * a placeholder `aniworld://<queueId>/<episodeUrl>` (see `fileVerified`).
+   */
   filePath?: string | null;
+  /** Path relative to the source's download root the file was found under (AniWorld; display only). */
+  relativePath?: string | null;
+  /**
+   * false = the source reported completion but AniSeerr could not see the file (AniWorld-Downloader
+   * folders not mounted) – the importer registers it without checking. Absent/true = file was found.
+   */
+  fileVerified?: boolean;
   error?: string | null;
 }
 
