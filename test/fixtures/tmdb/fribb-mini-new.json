@@ -1,0 +1,7 @@
+[
+ {"type":"MOVIE","anidb_id":7,"anilist_id":164,"mal_id":164,"imdb_id":["tt0119698"],"themoviedb_id":{"movie":[128]}},
+ {"type":"TV","anidb_id":69,"mal_id":21,"imdb_id":["tt0388629"],"themoviedb_id":{"tv":37854},"tvdb_id":81797},
+ {"type":"TV","anidb_id":10846,"mal_id":27655,"themoviedb_id":{"tv":61259},"tvdb_id":279827,"season":{"tvdb":1,"tmdb":1},"episode_offset":{"tvdb":12,"tmdb":12}},
+ {"type":"MOVIE","anidb_id":7439,"imdb_id":["tt1754177","tt2048804","tt2423504"],"themoviedb_id":{"movie":[73529,73530,122662]}},
+ {"anidb_id":99999,"mal_id":1}
+]
