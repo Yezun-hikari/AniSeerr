@@ -57,6 +57,8 @@ Den API-Key zeigt AniSeerr unter *Einstellungen → Fake-API-Key* an (oder du se
 | API Key | Fake-API-Key aus AniSeerr |
 | URL Base | **`/sonarr`** |
 
+> **Wichtig:** Die URL Base muss **exakt** `/sonarr` (bzw. `/radarr`) lauten, ohne Schrägstrich am Ende. Seerr übernimmt den Wert unverändert. Mit `/sonarr/` oder leerem Feld schlägt „Test“ mit „Failed to connect“ fehl.
+
 Dann **Test** klicken. Danach erscheinen Quality Profile (`Any`), Root Folder (`/media/tv`, `/media/anime`) und Tags. Wählen:
 
 - Quality Profile: `Any`, Root Folder: `/media/tv`

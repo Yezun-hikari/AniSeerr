@@ -224,7 +224,9 @@ export class JobEngine implements JobControl {
     for (const series of this.library.series.list()) {
       if (!series.monitored) continue;
       try {
-        if (series.status !== 'ended') await this.library.service.refreshSeries(series.id);
+        // Ended series too: TMDB can add a sequel season later (Sonarr refreshes ended series as well,
+        // ShouldRefreshSeries.cs); TMDB responses are cached for 24 h, so this stays cheap.
+        await this.library.service.refreshSeries(series.id);
         const wanted = this.library.series
           .episodesByIds(this.library.series.wantedEpisodeIds(series.id))
           .filter((e) => e.airDateUtc !== null && e.airDateUtc <= airedBy)

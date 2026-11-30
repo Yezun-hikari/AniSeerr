@@ -229,7 +229,7 @@ describe('Sonarr request flow', () => {
   // results without tvdbId. Seerr's "search by name" modal (routes/service.ts:L170-L214,
   // sonarr.ts:L163-L184) then answers 500 "No series found". Fix idea: resolve external_ids
   // (GET /tv/{id}?append_to_response=external_ids) for the search hits before filtering.
-  it.fails('S12 lookup by title returns the series with tvdbId/title/year/remotePoster/overview', async () => {
+  it('S12 lookup by title returns the series with tvdbId/title/year/remotePoster/overview', async () => {
     const list = await sonarrApi.getSeriesByTitle(h.sonarr, 'Contract Anime');
     expect(list[0]).toMatchObject({ tvdbId: TVDB_ID, title: 'Contract Anime', year: 2020 });
     expect(typeof list[0]!.remotePoster).toBe('string');

@@ -53,13 +53,24 @@ export function registerSonarrRoutes(app: FastifyInstance, ctx: ArrContext): voi
       const id = Number(idMatch[1]);
       if (!Number.isInteger(id) || id <= 0) return sendJson(reply, 200, []);
       const existing = library.series.getByTvdb(id);
-      if (existing) return sendJson(reply, 200, [seriesView(ctx, existing, 'lookup')]);
+      if (existing) {
+        // Seerr only monitors seasons the lookup lists (seerr sonarr.ts:L215-L225, L408-L431), so pick up
+        // seasons TMDB added since the series was stored (e.g. a sequel season of an "ended" show).
+        try {
+          await library.service.refreshSeries(existing.id);
+        } catch (err) {
+          ctx.log.warn(`Lookup refresh of "${existing.title}" failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        return sendJson(reply, 200, [seriesView(ctx, library.series.get(existing.id) ?? existing, 'lookup')]);
+      }
       const meta = await metadata.seriesByTvdb(id);
       return sendJson(reply, 200, meta ? [seriesLookupFromMeta(meta, id, isAnimeSeries(id, meta))] : []);
     }
     const results = await metadata.searchSeries(term);
     const out: Obj[] = [];
-    for (const meta of results) {
+    for (const [i, hit] of results.entries()) {
+      // TMDB search hits carry no external ids: load details (with external_ids) for the first hits.
+      const meta = hit.tvdbId || i >= 10 ? hit : ((await metadata.seriesByTmdb(hit.tmdbId).catch(() => null)) ?? hit);
       if (!meta.tvdbId) continue; // cannot be added without a TVDB id (Seerr needs tvdbId)
       const existing = library.series.getByTvdb(meta.tvdbId);
       out.push(existing ? seriesView(ctx, existing, 'lookup') : seriesLookupFromMeta(meta, meta.tvdbId, isAnimeSeries(meta.tvdbId, meta)));
