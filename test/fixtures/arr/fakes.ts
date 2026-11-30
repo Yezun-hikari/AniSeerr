@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type LightMyRequestResponse } from 'fastify';
 import { openDatabase, type Db } from '../../../src/core/db.ts';
 import type { Logger } from '../../../src/core/logger.ts';
 import { SettingsStore } from '../../../src/core/settings.ts';
@@ -212,7 +212,7 @@ export interface TestEnv {
   anime: FakeAnime;
   roots: { anime: string; tv: string; movies: string; base: string };
   /** inject with apikey query appended */
-  call(method: string, url: string, body?: unknown): ReturnType<FastifyInstance['inject']>;
+  call(method: string, url: string, body?: unknown): Promise<LightMyRequestResponse>;
   close(): Promise<void>;
 }
 
