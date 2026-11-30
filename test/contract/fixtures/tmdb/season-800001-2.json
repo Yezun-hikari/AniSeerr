@@ -1,0 +1,5 @@
+{"id": 12, "season_number": 2, "name": "Season 2", "air_date": "2021-01-03",
+ "episodes": [
+  {"id": 9201, "air_date": "2021-01-03", "episode_number": 1, "season_number": 2, "name": "Four", "overview": "", "runtime": 24},
+  {"id": 9202, "air_date": "2021-01-10", "episode_number": 2, "season_number": 2, "name": "Five", "overview": "", "runtime": 24}
+ ]}
