@@ -1,0 +1,6 @@
+{"id": 11, "season_number": 1, "name": "Season 1", "air_date": "2020-01-05",
+ "episodes": [
+  {"id": 9101, "air_date": "2020-01-05", "episode_number": 1, "season_number": 1, "name": "One", "overview": "", "runtime": 24},
+  {"id": 9102, "air_date": "2020-01-12", "episode_number": 2, "season_number": 1, "name": "Two", "overview": "", "runtime": 24},
+  {"id": 9103, "air_date": "2020-01-19", "episode_number": 3, "season_number": 1, "name": "Three", "overview": "", "runtime": 24}
+ ]}
