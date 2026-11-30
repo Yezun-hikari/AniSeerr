@@ -10,6 +10,12 @@ describe('normalizeTitle', () => {
   it('drops trailing year and provider prefixes', () => {
     expect(normalizeTitle('DE | Dune: Part Two (2024)')).toBe('dune part two');
     expect(normalizeTitle('[EN] Dune - 2021')).toBe('dune');
+    expect(normalizeTitle('MULTI - Dune')).toBe('dune');
+  });
+  it('keeps titles that merely look like prefixes', () => {
+    expect(normalizeTitle('Re:ZERO -Starting Life in Another World-')).toBe('re zero starting life in another world');
+    expect(normalizeTitle('Go! Go! Loser Ranger!')).toBe('go go loser ranger');
+    expect(normalizeTitle('It - Chapter Two')).toBe('it chapter two');
   });
 });
 

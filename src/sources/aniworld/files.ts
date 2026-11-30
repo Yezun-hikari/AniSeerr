@@ -205,10 +205,15 @@ export interface FileQuery {
 
 const SE_RE = /S(\d{1,3})E(\d{1,4})/i;
 
-function hasTitle(entry: FileEntry, wanted: string): boolean {
-  if (!wanted) return false;
-  if (entry.dirs.some((d) => normalizeTitle(titleFromName(d)) === wanted)) return true;
-  return normalizeTitle(titleFromName(entry.name)) === wanted;
+/** The downloader's `clean_title`: drops `<>:"/\\|?*` without replacement (models/common/common.py:L53-L61). */
+export function cleanTitle(title: string): string {
+  return title.replace(/[<>:"/\\|?*]/g, '').trim();
+}
+
+function hasTitle(entry: FileEntry, wanted: readonly string[]): boolean {
+  if (!wanted.length) return false;
+  const ok = (name: string) => wanted.includes(normalizeTitle(titleFromName(name)));
+  return entry.dirs.some(ok) || ok(entry.name);
 }
 
 /**
@@ -220,7 +225,7 @@ function hasTitle(entry: FileEntry, wanted: string): boolean {
  * - several hits → embedded-URL match first, then newest mtime.
  */
 export function findDownloadedFile(files: readonly FileEntry[], q: FileQuery): string | null {
-  const wanted = normalizeTitle(titleFromName(q.title));
+  const wanted = [...new Set([normalizeTitle(titleFromName(cleanTitle(q.title))), normalizeTitle(titleFromName(q.title))])].filter(Boolean);
   const titled = files.filter((f) => hasTitle(f, wanted));
   let hits: FileEntry[];
   if (q.season === null) {
