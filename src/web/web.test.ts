@@ -195,6 +195,7 @@ describe('static', () => {
     const asset = await app.inject({ url: '/assets/app.js' });
     expect(asset.statusCode).toBe(200);
     expect(asset.headers['cache-control']).toContain('immutable');
+    expect((await app.inject({ url: '/assets/old-123.js' })).statusCode).toBe(404);
     const deep = await app.inject({ url: '/einstellungen' });
     expect(deep.body).toContain('AniSeerr');
     const api404 = await app.inject({ url: '/api/ui/nope' });

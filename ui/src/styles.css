@@ -108,7 +108,8 @@ button.chip { padding: 0.15rem 0.6rem; border-radius: 99px; font-size: 0.85rem; 
 .segmented button { border: 0; border-radius: 0; background: transparent; padding: 0.35rem 0.75rem; }
 .segmented button.active { background: var(--accent); color: var(--accent-text); }
 .row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
-.row > input { flex: 1; }
+.row > input { flex: 1; width: auto; }
+.row > select, .row > button { width: auto; flex: none; }
 
 /* badges & tags */
 .badge, .tag, .pill { display: inline-block; font-size: 0.78rem; padding: 0.08rem 0.5rem; border-radius: 99px; white-space: nowrap; font-weight: 600; }

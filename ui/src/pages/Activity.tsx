@@ -18,7 +18,8 @@ const SOURCE_LABEL = { xtream: 'Xtream', aniworld: 'AniWorld' } as const;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const fmtTime = (iso: string) => new Date(iso).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
-const fmtBytes = (b: number) => (b >= 1 << 30 ? `${(b / (1 << 30)).toFixed(2)} GiB` : `${(b / (1 << 20)).toFixed(0)} MiB`);
+const fmtBytes = (b: number) =>
+  b >= 1 << 30 ? `${(b / (1 << 30)).toFixed(2)} GiB` : b >= 1 << 20 ? `${(b / (1 << 20)).toFixed(0)} MiB` : `${Math.ceil(b / 1024)} KiB`;
 
 export function StateBadge({ state }: { state: JobState }) {
   return <span class={`badge s-${state}`}>{JOB_STATE_LABELS[state]}</span>;
