@@ -5,7 +5,7 @@ Stand: 2026-11-30, nach Phase 4 (Vertragsprüfung `docs/review/contract-review.m
 ## Nicht getestet (nur gegen Nachbauten)
 
 1. **Echter Xtream-Account:** Getestet wurde nur gegen einen nachgebauten Xtream-Server. Offen sind: Verhalten bei falschem Passwort, bei überschrittenem `max_connections`, ob `Range` (Fortsetzen) unterstützt wird, CDN-Weiterleitungen, und wie oft die TMDB-ID im Katalog fehlt. → Beim ersten Einsatz Einstellungen → Xtream → „Verbindung testen“ und einen Film anfragen; Log beobachten.
-2. **Echter AniWorld-Downloader:** Getestet gegen einen Nachbau der API (Antwortformate aus dem Quellcode v5.7.0). Nicht abgedeckt: Captchas, Teil-Fehler einzelner Episoden, eigene Download-Pfade (`custom_path_id`), Dateinamen anderer Seiten als AniWorld.
+2. **Echter AniWorld-Downloader:** Getestet gegen einen Nachbau der API (Antwortformate aus dem Quellcode v5.7.0). Nicht abgedeckt: Captchas, Teil-Fehler einzelner Episoden, eigene Download-Pfade (`custom_path_id`, auch die Auswahl pro Seite über `default_sites`, Issue #9 – nur Unit-Tests), Dateinamen anderer Seiten als AniWorld.
 3. **arm64-Image auf dem Pi:** Das Image baut für `linux/arm64`, konnte hier aber nicht gestartet werden (kein arm64/QEMU). amd64 läuft. Dateirechte (`user:` in compose) gegen deine Bibliotheksordner nicht geprüft.
 4. **Seerr-UI** nur über Seerrs API geprüft, nicht im Browser.
 5. **Fehlerpfade im E2E:** „nicht gefunden“, fehlgeschlagene Downloads mit Retry, manuelle Zuordnung und Neustart mitten im Download sind nur in Unit-/Integrationstests abgedeckt, nicht mit echter Seerr-Instanz.
@@ -21,6 +21,7 @@ Stand: 2026-11-30, nach Phase 4 (Vertragsprüfung `docs/review/contract-review.m
 12. **Ordner- und Dateinamen** folgen der TMDB-Sprache (Standard `de-DE`, z. B. „Chihiros Reise ins Zauberland (2001)“). Umstellbar über `tmdbLanguage`.
 13. **AniWorld-Abbruch einzelner Episoden:** Der Downloader kann nur ganze Queue-Einträge abbrechen. Wird nur ein Teil abgebrochen, merkt AniSeerr sich das im Speicher; nach einem Neustart geht diese Markierung verloren.
 14. **URL-Override** in der UI akzeptiert nur aniworld.to, s.to/serienstream und bs.to. Für reine Film-Seiten (megakino usw.) einen Kandidaten aus der Liste wählen.
+14a. **AniWorld-Dateien bleiben liegen (PLAN §15):** AniSeerr löscht sie auch bei „Remove from Sonarr/Radarr“ mit Dateien nicht; Aufräumen nur im Downloader/Dateisystem. Ohne read-only eingebundene Downloader-Ordner trägt AniSeerr fertige Episoden ungeprüft mit Platzhalterpfad (`aniworld://…`, Größe 0) ein – IMDb-Prüfung und Größe fehlen dann.
 
 ## Noch unbelegt (Recherche)
 

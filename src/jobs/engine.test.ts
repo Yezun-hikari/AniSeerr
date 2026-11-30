@@ -109,8 +109,23 @@ describe('movie flow', () => {
     h.aniworld.statuses.set(job.downloadId!, { state: 'completed', progress: 1, filePath: src });
     await h.engine.tick();
     expect(h.engine.jobs.get(job.id)!.state).toBe('imported');
-    expect(h.library.files.movieFileByMovie(movieId)!.path.endsWith('Spirited Away (2001).mp4')).toBe(true);
-    expect(fs.existsSync(src)).toBe(false);
+    // Registered in place: the downloader's file is neither moved nor renamed.
+    expect(h.library.files.movieFileByMovie(movieId)).toMatchObject({ path: src, source: 'aniworld', size: 10 });
+    expect(fs.readFileSync(src, 'utf8')).toBe('video-data');
+    expect(fs.existsSync(h.library.movies.get(movieId)!.path)).toBe(false);
+  });
+
+  it('AniWorld unverified completion (downloader folder not mounted) → imported with placeholder', async () => {
+    const movieId = await h.addMovie();
+    h.aniworld.movieFn = found('aniworld');
+    h.engine.requestMovie(movieId, { seerrUserId: null });
+    await h.engine.tick();
+    const job = h.engine.jobs.all()[0]!;
+    const placeholder = 'aniworld://3/https://aniworld.to/anime/stream/x/filme/film-1';
+    h.aniworld.statuses.set(job.downloadId!, { state: 'completed', progress: 1, filePath: placeholder, fileVerified: false });
+    await h.engine.tick();
+    expect(h.engine.jobs.get(job.id)!.state).toBe('imported');
+    expect(h.library.files.movieFileByMovie(movieId)).toMatchObject({ path: placeholder, size: 0, source: 'aniworld' });
   });
 });
 
@@ -157,13 +172,15 @@ describe('series flow', () => {
 
     // Import of the AniWorld episode (no IMDb folder → no check).
     const src = h.file('downloads/Frieren/Season 01/Frieren S01E002.mkv');
-    h.aniworld.statuses.set(j2.downloadId!, { state: 'completed', progress: 1, filePath: src });
+    h.aniworld.statuses.set(j2.downloadId!, { state: 'completed', progress: 1, filePath: src, relativePath: 'Frieren/Season 01/Frieren S01E002.mkv' });
     await h.engine.tick();
     const series = h.library.series.list()[0]!;
     const f = h.library.files.episodeFileByEpisode(e2)!;
-    expect(f.path).toBe(path.join(series.path, 'Season 01', "Frieren - Beyond Journey's End S01E02.mkv"));
-    expect(f.relativePath).toBe(path.join('Season 01', "Frieren - Beyond Journey's End S01E02.mkv"));
+    expect(f.path).toBe(src);
+    expect(f.relativePath).toBe('Frieren/Season 01/Frieren S01E002.mkv');
     expect(f).toMatchObject({ source: 'aniworld', language: 'German Sub' });
+    expect(fs.existsSync(src)).toBe(true);
+    expect(fs.existsSync(series.path)).toBe(false);
   });
 
   it('uses per-user language overrides, else the global list', async () => {

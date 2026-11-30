@@ -195,10 +195,70 @@ describe('deletion safety', () => {
     const file = path.join(m.path, 'movie.mkv');
     fs.writeFileSync(file, 'x');
     fs.writeFileSync(path.join(m.path, 'other.txt'), 'foreign');
-    lib.files.setMovieFile(m.id, { path: file, relativePath: 'movie.mkv', size: 1, source: 'aniworld', language: 'German Dub' });
+    lib.files.setMovieFile(m.id, { path: file, relativePath: 'movie.mkv', size: 1, source: 'xtream', language: 'German Dub' });
     const res = await lib.service.deleteMovie(m.id, { deleteFiles: true });
     expect(res).toEqual({ deletedFiles: [file], removedFolder: false });
     expect(fs.existsSync(path.join(m.path, 'other.txt'))).toBe(true);
+    expect(lib.movies.get(m.id)).toBeNull();
+  });
+
+  it('deleteFiles=true keeps AniWorld-Downloader files (only rows go) but deletes Xtream files', async () => {
+    const s = await addFrieren();
+    const seasonDir = path.join(s.path, 'Season 01');
+    fs.mkdirSync(seasonDir, { recursive: true });
+    const own = path.join(seasonDir, 'ep1.mkv');
+    fs.writeFileSync(own, 'xtream');
+    const awDir = path.join(base, 'aniworld', "Frieren (2023) [imdbid-tt22248376]", 'Season 01');
+    fs.mkdirSync(awDir, { recursive: true });
+    const aw = path.join(awDir, 'Frieren S01E002.mkv');
+    fs.writeFileSync(aw, 'aniworld');
+    const [e1, e2] = lib.series.episodes(s.id, 1);
+    lib.files.setEpisodeFile(e1!.id, { path: own, relativePath: 'Season 01/ep1.mkv', size: 6, source: 'xtream', language: null });
+    lib.files.setEpisodeFile(e2!.id, { path: aw, relativePath: 'Season 01/Frieren S01E002.mkv', size: 8, source: 'aniworld', language: null });
+
+    const res = await lib.service.deleteSeries(s.id, { deleteFiles: true });
+    expect(res.deletedFiles).toEqual([own]);
+    expect(fs.existsSync(own)).toBe(false);
+    expect(fs.readFileSync(aw, 'utf8')).toBe('aniworld');
+    expect(lib.series.get(s.id)).toBeNull();
+    expect(lib.files.foreignPaths()).toEqual([]);
+  });
+
+  it('never removes an own folder that contains an AniWorld-Downloader file, never deletes that file', async () => {
+    const s = await addFrieren();
+    const seasonDir = path.join(s.path, 'Season 01');
+    fs.mkdirSync(seasonDir, { recursive: true });
+    const own = path.join(seasonDir, 'ep1.mkv');
+    fs.writeFileSync(own, 'xtream');
+    const aw = path.join(seasonDir, 'Frieren S01E002.mkv');
+    fs.writeFileSync(aw, 'aniworld');
+    const [e1, e2] = lib.series.episodes(s.id, 1);
+    lib.files.setEpisodeFile(e1!.id, { path: own, relativePath: 'Season 01/ep1.mkv', size: 6, source: 'xtream', language: null });
+    lib.files.setEpisodeFile(e2!.id, { path: aw, relativePath: 'Season 01/Frieren S01E002.mkv', size: 8, source: 'aniworld', language: null });
+
+    const res = await lib.service.deleteSeries(s.id, { deleteFiles: true });
+    expect(res).toEqual({ deletedFiles: [own], removedFolder: false });
+    expect(fs.readFileSync(aw, 'utf8')).toBe('aniworld');
+  });
+
+  it('deleteMovie with deleteFiles=true keeps an AniWorld movie file', async () => {
+    const m = await lib.service.addMovie({
+      meta: SPIRITED,
+      rootFolderPath: movies,
+      isAnime: true,
+      monitored: true,
+      minimumAvailability: 'released',
+      qualityProfileId: 1,
+      tags: [],
+    });
+    const awDir = path.join(base, 'aniworld', 'Spirited Away (2001)');
+    fs.mkdirSync(awDir, { recursive: true });
+    const aw = path.join(awDir, 'Spirited Away (2001).mkv');
+    fs.writeFileSync(aw, 'aniworld');
+    lib.files.setMovieFile(m.id, { path: aw, relativePath: 'Spirited Away (2001)/Spirited Away (2001).mkv', size: 8, source: 'aniworld', language: null });
+    const res = await lib.service.deleteMovie(m.id, { deleteFiles: true });
+    expect(res.deletedFiles).toEqual([]);
+    expect(fs.readFileSync(aw, 'utf8')).toBe('aniworld');
     expect(lib.movies.get(m.id)).toBeNull();
   });
 
