@@ -4,13 +4,17 @@
  * title match AND a matching year (±1 for series sites, exact-or-±1 configurable by caller).
  */
 
+/** Known language/region codes used as provider prefixes ("DE | ", "[EN] ", "MULTI - "). A fixed list so "Re:Zero" stays intact. */
+const PREFIX_CODES = 'de|ger|deu|en|eng|us|uk|fr|es|tr|nl|pl|pt|ru|ar|jp|jpn|kr|multi|vost|vf|4k|hd|fhd|uhd';
+const PROVIDER_PREFIX = new RegExp(`^\\s*(?:\\[(?:${PREFIX_CODES})\\]|(?:${PREFIX_CODES})\\s*[|:-])\\s*`, 'i');
+
 const ROMAN: Record<string, string> = { ii: '2', iii: '3', iv: '4', v: '5', vi: '6' };
 
 export function normalizeTitle(input: string): string {
   let s = input.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
   s = s.replace(/ß/g, 'ss').replace(/&/g, ' and ').replace(/[–—×]/g, ' ');
   // Strip a trailing "(2023)" or " - 2023" year and common provider prefixes like "DE | " / "[DE] ".
-  s = s.replace(/^\s*(?:\[[a-z]{2,3}\]|[a-z]{2,3}\s*[|:-])\s*/i, '');
+  s = s.replace(PROVIDER_PREFIX, '');
   s = s.replace(/\s*[([]\s*(?:19|20)\d{2}\s*[)\]]\s*$/, '').replace(/\s+-\s+(?:19|20)\d{2}\s*$/, '');
   s = s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   s = s
