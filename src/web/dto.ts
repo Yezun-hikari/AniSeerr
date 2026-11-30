@@ -119,6 +119,8 @@ export interface XtreamCategoryDto {
   kind: 'vod' | 'series';
   categoryId: string;
   name: string;
+  /** Current mapping (unmapped = 'German Dub'). */
+  language?: Language | 'ignore';
 }
 
 // ------------------------------------------------------------------ activity

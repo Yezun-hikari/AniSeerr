@@ -4,16 +4,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-/** Removes characters that are invalid on common filesystems (incl. SMB/NTFS shares). */
-export function sanitizeFileName(name: string): string {
-  const cleaned = name
-    // eslint-disable-next-line no-control-regex -- control chars are exactly what must be removed
-    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/[. ]+$/, '');
-  return cleaned || 'Unbenannt';
-}
+import { sanitizeFileName } from '../library/paths.ts';
+
+/** Same rule as the library's folder names, so folder and file names look alike. */
+export { sanitizeFileName };
 
 const pad = (n: number, width = 2) => String(n).padStart(width, '0');
 
