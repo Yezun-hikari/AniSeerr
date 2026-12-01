@@ -26,7 +26,7 @@ services:
       - ANIWORLD_URL=http://aniworld:8080
       - ANIWORLD_API_KEY=
     volumes:
-      - ./aniseerr-data:/app/data
+      - ./aniseerr-data:/data
       # Jellyfin libraries (same host folders Jellyfin uses). Paths inside the container are the Seerr root folders.
       - /srv/media/movies:/media/movies
       - /srv/media/tv:/media/tv
@@ -39,13 +39,3 @@ services:
     restart: unless-stopped
     depends_on:
       - aniworld
-
-  aniworld:
-    image: ghcr.io/phoenixthrush/aniworld-downloader:latest
-    container_name: aniworld
-    ports:
-      - "8080:8080"
-    volumes:
-      - /srv/downloads/aniworld:/app/Downloads
-      - ./aniworld-data:/home/aniworld/.aniworld
-    restart: unless-stopped
