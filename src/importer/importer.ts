@@ -4,8 +4,8 @@
  *
  * - Xtream: AniSeerr downloaded the file itself → it is moved into the library (docs/PLAN.md §6.5).
  * - AniWorld: the file belongs to the AniWorld-Downloader and is NEVER moved, renamed, copied or
- *   deleted (PLAN §15). It is registered in place with the path AniSeerr sees; when the downloader's
- *   folders are not mounted (`verified: false`) the downloader's queue status is trusted.
+ *   deleted (PLAN §15). It is registered in place with the path AniSeerr sees; when the file was not
+ *   found (`verified: false`) the downloader's queue status is trusted.
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
