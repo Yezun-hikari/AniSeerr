@@ -21,7 +21,7 @@ Stand: 2026-11-30, nach Phase 4 (Vertragsprüfung `docs/review/contract-review.m
 12. **Ordner- und Dateinamen** folgen der TMDB-Sprache (Standard `de-DE`, z. B. „Chihiros Reise ins Zauberland (2001)“). Umstellbar über `tmdbLanguage`.
 13. **AniWorld-Abbruch einzelner Episoden:** Der Downloader kann nur ganze Queue-Einträge abbrechen. Wird nur ein Teil abgebrochen, merkt AniSeerr sich das im Speicher; nach einem Neustart geht diese Markierung verloren.
 14. **URL-Override** in der UI akzeptiert nur aniworld.to, s.to/serienstream und bs.to. Für reine Film-Seiten (megakino usw.) einen Kandidaten aus der Liste wählen.
-14a. **AniWorld-Dateien bleiben liegen (PLAN §15):** AniSeerr löscht sie auch bei „Remove from Sonarr/Radarr“ mit Dateien nicht; Aufräumen nur im Downloader/Dateisystem. Ohne read-only eingebundene Downloader-Ordner trägt AniSeerr fertige Episoden ungeprüft mit Platzhalterpfad (`aniworld://…`, Größe 0) ein – IMDb-Prüfung und Größe fehlen dann.
+14a. **AniWorld-Dateien bleiben liegen (PLAN §15):** AniSeerr löscht sie auch bei „Remove from Sonarr/Radarr“ mit Dateien nicht; Aufräumen nur im Downloader/Dateisystem. Ohne read-only eingebundene Downloader-Ordner (oder wenn die Datei nicht gefunden wird) trägt AniSeerr fertige Episoden ungeprüft mit Platzhalterpfad (`aniworld://…`, Größe 0) ein – IMDb-Prüfung und Größe fehlen dann.
 
 ## Noch unbelegt (Recherche)
 
