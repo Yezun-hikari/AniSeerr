@@ -410,8 +410,8 @@ describe('poll', () => {
     const [a, b, c] = ids(row.id).map((id) => res.get(id)!);
     expect(a!.state).toBe('completed');
     expect(b).toMatchObject({ state: 'failed', error: 'AniWorld: No provider found for German Sub' });
-    expect(c!.state).toBe('failed');
-    expect(c!.error).toContain('Datei nicht gefunden');
+    // no episode error → trusted as done even though the file is not found (root is mounted)
+    expect(c).toEqual({ state: 'completed', progress: 1, filePath: `aniworld://${row.id}/${eps[2]}`, relativePath: null, fileVerified: false });
   });
 
   it('failed and cancelled items', async () => {
@@ -423,6 +423,14 @@ describe('poll', () => {
     expect(res.get(makeDownloadId(failed.id, eps[0]!))!.error).toContain('Captcha');
     expect(res.get(ids(cancelled.id)[0]!)!.state).toBe('completed');
     expect(res.get(ids(cancelled.id)[1]!)).toMatchObject({ state: 'failed', error: 'Im AniWorld-Downloader abgebrochen' });
+  });
+
+  it('crashed item ("failed" without errors) → finished episodes count as done', async () => {
+    const crashed = fake.addQueueRow({ title: 'Nope', episodes: eps, status: 'failed', current_episode: 1 });
+    const res = await adapter.poll(ids(crashed.id));
+    const [a, b] = ids(crashed.id).map((id) => res.get(id)!);
+    expect(a).toEqual({ state: 'completed', progress: 1, filePath: `aniworld://${crashed.id}/${eps[0]}`, relativePath: null, fileVerified: false });
+    expect(b).toMatchObject({ state: 'failed', error: 'AniWorld-Downloader meldet "failed" ohne Episodenfehler' });
   });
 
   it('looks in the mapped custom path', async () => {
@@ -451,7 +459,7 @@ describe('poll', () => {
     expect(st.fileVerified).toBeUndefined();
   });
 
-  it('download root not mounted → trusts the queue status with a placeholder, warns once', async () => {
+  it('download root not mounted → trusts the queue status with a placeholder', async () => {
     settings = { ...settings, aniworldDownloadPath: path.join(dlRoot, 'not-mounted') };
     const row = fake.addQueueRow({
       title: 'X',
@@ -464,18 +472,17 @@ describe('poll', () => {
     const [a, b] = ids(row.id).map((id) => res.get(id)!);
     expect(a).toEqual({ state: 'completed', progress: 1, filePath: `aniworld://${row.id}/${eps[0]}`, relativePath: null, fileVerified: false });
     expect(b).toMatchObject({ state: 'failed' });
-    await adapter.poll(ids(row.id));
-    expect(logLines.filter((l) => l.includes('nicht sichtbar'))).toHaveLength(1);
   });
 
   it('custom path not mounted (default root is) → trusted completion; running items wait', async () => {
     fake.customPaths = [{ id: 2, name: 'Anime', path: '/definitely/not/mounted/anime', default_sites: 'aniworld', created_at: 'x' }];
     const done = fake.addQueueRow({ title: 'X', episodes: [eps[0]!], status: 'completed', current_episode: 1, custom_path_id: 2 });
     const running = fake.addQueueRow({ title: 'X', episodes: eps, status: 'running', current_episode: 1, custom_path_id: 2 });
-    const failed = fake.addQueueRow({ title: 'X', episodes: [eps[0]!], status: 'failed', current_episode: 1, custom_path_id: 2 });
+    const failed = fake.addQueueRow({ title: 'X', episodes: [eps[0]!], status: 'failed', current_episode: 0, custom_path_id: 2 });
     const res = await adapter.poll([makeDownloadId(done.id, eps[0]!), makeDownloadId(running.id, eps[0]!), makeDownloadId(failed.id, eps[0]!)]);
     expect(res.get(makeDownloadId(done.id, eps[0]!))).toMatchObject({ state: 'completed', fileVerified: false, filePath: `aniworld://${done.id}/${eps[0]}` });
     expect(res.get(makeDownloadId(running.id, eps[0]!))).toMatchObject({ state: 'downloading', progress: 1 });
+    // crashed before episode 0 finished
     expect(res.get(makeDownloadId(failed.id, eps[0]!))).toMatchObject({ state: 'failed' });
   });
 
