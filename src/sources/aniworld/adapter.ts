@@ -38,7 +38,6 @@ import type {
   SeriesWanted,
   SourceAdapter,
 } from '../../domain/contracts.ts';
-import fs from 'node:fs';
 import path from 'node:path';
 import {
   AniworldClient,
@@ -173,8 +172,6 @@ export class AniworldAdapter implements SourceAdapter {
   private readonly refHints = new Map<string, RefHint>();
   /** `${queueId}|${normalizedEpisodeUrl}` cancelled locally while the queue item continues. In-memory. */
   private readonly cancelledLocally = new Set<string>();
-  /** Download roots already reported as not visible (warn once per root). */
-  private readonly warnedUnmounted = new Set<string>();
 
   constructor(private readonly opts: AniworldAdapterOptions) {
     this.log = opts.logger ?? createLogger('aniworld');
@@ -292,22 +289,6 @@ export class AniworldAdapter implements SourceAdapter {
       if (cp) primary = mapDownloaderPath(cp.path, this.downloaderRoot, local);
     }
     return { primary, roots: [...new Set([primary, local])] };
-  }
-
-  private rootVisible(root: string): boolean {
-    try {
-      if (fs.statSync(root).isDirectory()) return true;
-    } catch {
-      /* missing */
-    }
-    if (!this.warnedUnmounted.has(root)) {
-      this.warnedUnmounted.add(root);
-      this.log.warn(
-        `AniWorld-Downloadordner ${root} ist in AniSeerr nicht sichtbar – fertige Downloads werden laut Queue-Status ohne Prüfung eingetragen. ` +
-          'Den Download-Ordner des Downloaders read-only einbinden (gleicher Pfad bzw. ANIWORLD_DOWNLOAD_PATH), damit AniSeerr die Dateien prüfen kann.',
-      );
-    }
-    return false;
   }
 
   // ---------------------------------------------------------------- site order / languages
@@ -766,22 +747,13 @@ export class AniworldAdapter implements SourceAdapter {
       ? mask(`AniWorld: ${failure.error || 'Download fehlgeschlagen'}${failure.captcha_url ? ` (Captcha lösen: ${failure.captcha_url})` : ''}`)
       : null;
 
-    let searched: ItemFiles | null = null;
     const locate = async (): Promise<DownloadStatus | null> => {
       const hint = this.refHints.get(normalizeUrl(episodeUrl)) ?? hintFromUrl(episodeUrl);
-      searched = await filesFor(item);
+      const searched = await filesFor(item);
       const file = findDownloadedFile(searched.files, { title: item.title, season: hint.season, episodes: hint.episodes, episodeUrl });
       if (!file) return null;
       const root = searched.roots.find((r) => isInsideDir(r, file));
       return { state: 'completed', progress: 1, filePath: file, relativePath: root ? path.relative(path.resolve(root), path.resolve(file)) : path.basename(file) };
-    };
-    /**
-     * Downloader says the episode is done but its folder is not mounted into AniSeerr: trust the queue
-     * status (no episode error) and register a placeholder – the file itself stays untouched anyway.
-     */
-    const trusted = (): DownloadStatus | null => {
-      if (!searched || this.rootVisible(searched.primary)) return null;
-      return { state: 'completed', progress: 1, filePath: placeholderPath(item.id, episodeUrl), relativePath: null, fileVerified: false };
     };
 
     switch (item.status) {
@@ -803,14 +775,12 @@ export class AniworldAdapter implements SourceAdapter {
         if (item.status === 'cancelled' && idx >= item.current_episode) return { state: 'failed', error: 'Im AniWorld-Downloader abgebrochen' };
         const found = await locate();
         if (found) return found;
-        if (item.status === 'failed') return { state: 'failed', error: 'AniWorld-Downloader meldet "failed" ohne Episodenfehler' };
-        const trust = trusted();
-        if (trust) return trust;
-        const roots = (searched as ItemFiles | null)?.roots ?? [this.opts.settings().aniworldDownloadPath];
-        return {
-          state: 'failed',
-          error: `Download laut AniWorld fertig, aber Datei nicht gefunden (gesucht in ${roots.join(', ')}, Titel "${item.title}")`,
-        };
+        // "failed" without episode errors = worker crashed: episodes before current_episode were finished
+        if (item.status === 'failed' && idx >= item.current_episode) return { state: 'failed', error: 'AniWorld-Downloader meldet "failed" ohne Episodenfehler' };
+        // No episode error = success (the downloader is trusted); register a placeholder when the file
+        // is not visible or not matched – it stays untouched anyway.
+        this.log.debug(`AniWorld #${item.id}: Datei zu ${episodeUrl} nicht gefunden – Queue-Status "${item.status}" ohne Fehler, gilt als fertig`);
+        return { state: 'completed', progress: 1, filePath: placeholderPath(item.id, episodeUrl), relativePath: null, fileVerified: false };
       }
     }
   }
@@ -855,7 +825,7 @@ interface ItemFiles {
   files: FileEntry[];
 }
 
-/** Registered path for a download whose file AniSeerr cannot see (downloader folders not mounted). */
+/** Registered path for a finished download whose file AniSeerr cannot find (folders not mounted or not matched). */
 export function placeholderPath(queueId: number, episodeUrl: string): string {
   return `aniworld://${queueId}/${episodeUrl}`;
 }
