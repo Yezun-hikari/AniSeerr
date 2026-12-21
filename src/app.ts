@@ -11,6 +11,7 @@ import { SettingsStore, type AppEnv } from './core/settings.ts';
 import type { SourceAdapter } from './domain/contracts.ts';
 import { JobEngine, RealUiBackend } from './jobs/index.ts';
 import { createLibrary, type Library } from './library/index.ts';
+import { EmailNotifier } from './notify/email.ts';
 import { FribbAnimeIndex, TmdbClient, TmdbMetadataProvider } from './metadata/index.ts';
 import { AniworldAdapter } from './sources/aniworld/index.ts';
 import { XtreamAdapter } from './sources/xtream/index.ts';
@@ -55,8 +56,9 @@ export async function createApp(opts: AppOptions): Promise<App> {
   // Fixed source order (docs/PLAN.md §6.1): Xtream first, then AniWorld-Downloader.
   const sources: SourceAdapter[] = [xtream, aniworld];
 
-  const engine = new JobEngine({ db, settings, library, metadata, sources, animeIndex, log: log.child('jobs') });
-  const backend = new RealUiBackend({ db, library, engine, metadata, sources, settings, log: log.child('ui') });
+  const notifier = new EmailNotifier({ settings, log: log.child('notify') });
+  const engine = new JobEngine({ db, settings, library, metadata, sources, animeIndex, log: log.child('jobs'), notifier });
+  const backend = new RealUiBackend({ db, library, engine, metadata, sources, settings, log: log.child('ui'), notifier });
 
   const server = Fastify({
     ...ARR_FASTIFY_OPTIONS,
@@ -99,6 +101,7 @@ export async function createApp(opts: AppOptions): Promise<App> {
     async close() {
       await server.close();
       await engine.stop();
+      await notifier.flush();
       await xtream.stop();
       animeIndex.stop();
       db.close();

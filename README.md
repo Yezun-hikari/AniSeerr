@@ -20,6 +20,7 @@ Xtream-Downloads legt AniSeerr Jellyfin-gerecht in die Bibliothek (`Titel (Jahr)
 - Anime-Erkennung über IDs: Seerrs `seriesType: anime` und die [Fribb/anime-lists](https://github.com/Fribb/anime-lists)-Liste. Metadaten (Staffeln, Episoden, deutsche Titel) aus der TMDB-API.
 - Globale Sprachpräferenzen für Anime, Serien und Filme mit Fallback, Ausnahmen pro Seerr-Nutzer.
 - Seiten-Priorität per Drag & Drop.
+- Optionale E-Mail-Benachrichtigung (SMTP), wenn ein Download endgültig fehlschlägt oder nicht gefunden bzw. mehrdeutig ist (zusammengefasst pro Minute, mit Testmail-Knopf).
 - Web-UI mit Login, SQLite-Datenbank, Docker-Image für `linux/amd64` und `linux/arm64` (Raspberry Pi).
 
 ## Installation (Docker Compose)
@@ -86,6 +87,8 @@ Werte aus Umgebungsvariablen haben Vorrang vor der Einstellungsseite. Sie werden
 | `XTREAM_URL`, `XTREAM_USERNAME`, `XTREAM_PASSWORD` | – | Xtream-Account (auch in der UI einstellbar). |
 | `ANIWORLD_URL`, `ANIWORLD_API_KEY` | – | AniWorld-Downloader-API und Key mit Scope `write`. |
 | `ANIWORLD_DOWNLOAD_PATH` | `/downloads/aniworld` | Wo AniSeerr den Standard-Download-Ordner des AniWorld-Downloaders (`/app/Downloads`) sieht (read-only eingebunden, nur zum Prüfen). |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | – | SMTP-Zugang für E-Mail-Benachrichtigungen (auch in der UI einstellbar; Port, TLS und Aktivierung nur dort). |
+| `NOTIFY_EMAIL_TO` | – | Empfänger der Benachrichtigungen, mehrere kommagetrennt. |
 | `MOVIES_PATH`, `TV_PATH`, `ANIME_PATH` | `/media/movies`, `/media/tv`, `/media/anime` | Root-Folder, die beim ersten Start angelegt werden (später in der UI änderbar). |
 | `PORT` | `5010` | HTTP-Port. |
 | `DATA_DIR` | `/data` | Ort der SQLite-Datenbank. |
@@ -93,7 +96,7 @@ Werte aus Umgebungsvariablen haben Vorrang vor der Einstellungsseite. Sie werden
 
 ### Sicherheit
 
-- Zugangsdaten (Xtream-Passwort, API-Keys) werden in Logs maskiert, auch in Xtream-URLs (`/movie/<user>/<pass>/…`).
+- Zugangsdaten (Xtream-Passwort, SMTP-Passwort, API-Keys) werden in Logs maskiert, auch in Xtream-URLs (`/movie/<user>/<pass>/…`).
 - Die UI gibt gespeicherte Zugangsdaten nie zurück, nur „gesetzt“ / „nicht gesetzt“.
 - In der UI eingegebene Zugangsdaten liegen wie bei Sonarr im Klartext in der SQLite-Datei (`/data/aniseerr.db`, Rechte `0600`). Wer das nicht möchte, setzt sie per Umgebungsvariable.
 

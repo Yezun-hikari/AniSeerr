@@ -25,6 +25,12 @@ services:
       # AniWorld-Downloader API (key with scope "write", created in its UI under Settings → API Keys).
       - ANIWORLD_URL=http://aniworld:8080
       - ANIWORLD_API_KEY=
+      # Optional: SMTP for email notifications (can also be set in the UI; enable, port and TLS only there).
+      # - SMTP_HOST=smtp.example.com
+      # - SMTP_USER=
+      # - SMTP_PASSWORD=
+      # - SMTP_FROM=aniseerr@example.com
+      # - NOTIFY_EMAIL_TO=me@example.com
     volumes:
       - ./aniseerr-data:/data
       # Jellyfin libraries (same host folders Jellyfin uses). Paths inside the container are the Seerr root folders.
