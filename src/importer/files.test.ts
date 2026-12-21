@@ -20,9 +20,9 @@ describe('naming', () => {
   it('builds episode and movie paths', () => {
     expect(
       episodeTargetPath({ seriesPath: '/media/anime/Frieren (2023) [tvdbid-1]', seriesTitle: 'Frieren', seasonNumber: 1, episodeNumber: 3, seasonFolder: true, ext: 'mkv' }),
-    ).toBe('/media/anime/Frieren (2023) [tvdbid-1]/Season 01/Frieren S01E03.mkv');
-    expect(episodeTargetPath({ seriesPath: '/s', seriesTitle: 'X', seasonNumber: 0, episodeNumber: 12, seasonFolder: false, ext: 'mp4' })).toBe('/s/X S00E12.mp4');
-    expect(movieTargetPath({ moviePath: '/m/Dune (2021) [tmdbid-438631]', title: 'Dune', year: 2021, ext: 'mkv' })).toBe('/m/Dune (2021) [tmdbid-438631]/Dune (2021).mkv');
+    ).toBe(path.normalize('/media/anime/Frieren (2023) [tvdbid-1]/Season 01/Frieren S01E03.mkv'));
+    expect(episodeTargetPath({ seriesPath: '/s', seriesTitle: 'X', seasonNumber: 0, episodeNumber: 12, seasonFolder: false, ext: 'mp4' })).toBe(path.normalize('/s/X S00E12.mp4'));
+    expect(movieTargetPath({ moviePath: '/m/Dune (2021) [tmdbid-438631]', title: 'Dune', year: 2021, ext: 'mkv' })).toBe(path.normalize('/m/Dune (2021) [tmdbid-438631]/Dune (2021).mkv'));
   });
   it('extension and containment', () => {
     expect(extensionOf('/a/b.MKV')).toBe('mkv');
