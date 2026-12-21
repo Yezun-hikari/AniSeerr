@@ -31,6 +31,8 @@ export interface RealUiBackendDeps {
   sources: SourceAdapter[];
   settings: SettingsLike;
   log: Logger;
+  /** Sends the test mail for target 'smtp'. */
+  notifier?: { sendTest(): Promise<ConnectionTest> };
 }
 
 /** Xtream category with its current language mapping (extra field beyond XtreamCategoryDto). */
@@ -350,6 +352,7 @@ export class RealUiBackend implements UiBackend {
   async testConnection(target: ConnectionTarget): Promise<ConnectionTest> {
     try {
       if (target === 'tmdb') return await this.deps.metadata.testConnection();
+      if (target === 'smtp') return this.deps.notifier ? await this.deps.notifier.sendTest() : { ok: false, message: 'E-Mail ist nicht eingerichtet' };
       const adapter = this.deps.sources.find((s) => s.name === target);
       if (!adapter) return { ok: false, message: `Quelle ${target} ist nicht eingerichtet` };
       return await adapter.testConnection();

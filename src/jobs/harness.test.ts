@@ -122,6 +122,8 @@ export interface Harness {
   xtream: FakeSource;
   aniworld: FakeSource;
   engine: JobEngine;
+  /** Lines the engine passed to its notifier. */
+  notified: string[];
   clock: { t: Date };
   advance(ms: number): void;
   addMovie(): Promise<number>;
@@ -149,7 +151,9 @@ export async function harness(): Promise<Harness> {
   const clock = { t: new Date('2026-11-30T10:00:00.000Z') };
   const xtream = new FakeSource('xtream');
   const aniworld = new FakeSource('aniworld');
-  const engine = new JobEngine({ db, settings, library, metadata, sources: [xtream, aniworld], log: silentLog, now: () => clock.t });
+  const notified: string[] = [];
+  const notifier = { notify: (line: string) => void notified.push(line) };
+  const engine = new JobEngine({ db, settings, library, metadata, sources: [xtream, aniworld], log: silentLog, now: () => clock.t, notifier });
   let seriesId = 0;
   return {
     db,
@@ -162,6 +166,7 @@ export async function harness(): Promise<Harness> {
     xtream,
     aniworld,
     engine,
+    notified,
     clock,
     advance(ms) {
       clock.t = new Date(clock.t.getTime() + ms);

@@ -19,7 +19,7 @@ export type SeriesSite = (typeof ANIWORLD_SERIES_SITES)[number];
 export type MovieSite = (typeof ANIWORLD_MOVIE_SITES)[number];
 
 export type MediaKind = 'movie' | 'series';
-export type ConnectionTarget = 'tmdb' | 'xtream' | 'aniworld';
+export type ConnectionTarget = 'tmdb' | 'xtream' | 'aniworld' | 'smtp';
 
 // ------------------------------------------------------------------ auth
 
@@ -62,9 +62,16 @@ export interface SettingsValuesDto {
   pollIntervalSeconds: number;
   animeListUrl: string;
   animeListRefreshDays: number;
+  notifyEmailEnabled: boolean;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser: string;
+  smtpFrom: string;
+  notifyEmailTo: string;
 }
 
-export type SecretKey = 'arrApiKey' | 'tmdbApiKey' | 'xtreamPassword' | 'aniworldApiKey';
+export type SecretKey = 'arrApiKey' | 'tmdbApiKey' | 'xtreamPassword' | 'aniworldApiKey' | 'smtpPassword';
 export type SettingKey = keyof SettingsValuesDto | SecretKey;
 
 export interface SettingsDto {

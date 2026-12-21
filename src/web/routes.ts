@@ -60,7 +60,7 @@ function parse<T extends z.ZodType>(schema: T, data: unknown, what = 'Eingabe'):
 
 const idParam = z.object({ id: z.coerce.number().int().positive() });
 const mediaParams = z.object({ kind: z.enum(['movie', 'series']), id: z.coerce.number().int().positive() });
-const testParams = z.object({ target: z.enum(['tmdb', 'xtream', 'aniworld']) });
+const testParams = z.object({ target: z.enum(['tmdb', 'xtream', 'aniworld', 'smtp']) });
 
 const uniqueList = <T extends z.ZodType>(item: T) =>
   z.array(item).refine((a) => new Set(a).size === a.length, 'Einträge doppelt');

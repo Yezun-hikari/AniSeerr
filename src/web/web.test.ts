@@ -232,7 +232,7 @@ describe('settings API', () => {
     expect(body).not.toContain('env-tmdb-key');
     expect(body).not.toContain(ctx.settings.get().arrApiKey);
     const json = r.json();
-    expect(json.secrets).toEqual({ arrApiKey: true, tmdbApiKey: true, xtreamPassword: true, aniworldApiKey: true });
+    expect(json.secrets).toEqual({ arrApiKey: true, tmdbApiKey: true, xtreamPassword: true, aniworldApiKey: true, smtpPassword: false });
     expect(json.locked).toEqual(expect.arrayContaining(['tmdbApiKey', 'xtreamUrl']));
     expect(json.values.xtreamPassword).toBeUndefined();
   });
@@ -416,6 +416,7 @@ describe('activity API → backend', () => {
     const t = await req('POST', '/api/ui/test/xtream');
     expect(t.json()).toEqual({ ok: true, message: 'Verbindung ok' });
     expect((await req('POST', '/api/ui/test/ftp')).statusCode).toBe(400);
+    expect((await req('POST', '/api/ui/test/smtp')).statusCode).toBe(200);
     ctx.backend.testConnection = async () => {
       throw new Error('ECONNREFUSED');
     };
