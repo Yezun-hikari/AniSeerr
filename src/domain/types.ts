@@ -80,6 +80,11 @@ export interface AniworldEpisodeRef {
   siteSeason: number;
   siteEpisode: number;
 }
+/** Identifies one source for download fallback: 'xtream' or 'aniworld:<site>'. */
+export function sourceKey(ref: { source: 'xtream' } | { source: 'aniworld'; site: AniworldSite }): string {
+  return ref.source === 'aniworld' ? `aniworld:${ref.site}` : ref.source;
+}
+
 export interface AniworldMovieRef {
   source: 'aniworld';
   kind: 'movie';
@@ -109,6 +114,11 @@ export interface JobRow {
   nextAttemptAt: string | null;
   /** First time the job went to not_found (auto re-search stops 14 days later). */
   notFoundSince: string | null;
+  /**
+   * Source keys (see sourceKey) whose download failed in the current attempt; the next search skips
+   * them so the next source/site in priority order is tried. Cleared when an attempt fails for good.
+   */
+  failedSources: string[];
   createdAt: string;
   updatedAt: string;
 }

@@ -77,6 +77,7 @@ export const SITE_FALLBACK_LANGUAGES: Partial<Record<AniworldSite, Language[]>> 
 export const REASON_LANGUAGE = 'Sprache nicht verfügbar';
 export const REASON_NOT_FOUND = 'nicht gefunden';
 export const REASON_AMBIGUOUS = 'mehrdeutig – bitte manuell zuordnen';
+export const reasonSiteFailed = (site: AniworldSite): string => `Download bei ${site} fehlgeschlagen`;
 
 export interface AniworldAdapterOptions {
   settings: () => Settings;
@@ -293,12 +294,12 @@ export class AniworldAdapter implements SourceAdapter {
 
   // ---------------------------------------------------------------- site order / languages
 
-  private sitesFor(kind: 'movie' | 'series', category: MediaCategory): AniworldSite[] {
+  private sitesFor(kind: 'movie' | 'series', category: MediaCategory, exclude: readonly AniworldSite[] = []): AniworldSite[] {
     const s = this.opts.settings();
     let list: AniworldSite[];
     if (kind === 'series') list = category === 'anime' ? s.sitesAnime : s.sitesSeries;
     else list = category === 'anime' ? [...s.sitesAnime, ...s.sitesMovies] : s.sitesMovies;
-    return [...new Set(list)];
+    return [...new Set(list)].filter((site) => !exclude.includes(site));
   }
 
   private languagesOf(site: AniworldSite, ep: AniworldEpisode): Language[] {
@@ -375,6 +376,10 @@ export class AniworldAdapter implements SourceAdapter {
       return out;
     }
     const override = aniworldSeriesOverride(wanted.override);
+    if (override && wanted.excludeSites?.includes(override.ref.site)) {
+      for (const e of wanted.episodes) out.set(e.episodeId, { status: 'not_found', reason: reasonSiteFailed(override.ref.site), candidates: [] });
+      return out;
+    }
     const titles = dedupeTitles([wanted.meta.title, wanted.meta.originalTitle, ...wanted.meta.alternativeTitles, wanted.series.title], this.maxTitles);
     let remaining = [...wanted.episodes];
     const languageMissing = new Set<number>();
@@ -384,7 +389,7 @@ export class AniworldAdapter implements SourceAdapter {
 
     const plans: (() => Promise<SeriesMatch>)[] = override
       ? [async () => ({ status: 'unique', site: override.ref.site, seriesUrl: override.ref.seriesUrl, title: override.ref.name ?? '' })]
-      : this.sitesFor('series', wanted.category).map((site) => () => this.matchSeries(site, titles, wanted.meta.year));
+      : this.sitesFor('series', wanted.category, wanted.excludeSites).map((site) => () => this.matchSeries(site, titles, wanted.meta.year));
 
     for (const plan of plans) {
       if (!remaining.length) break;
@@ -471,6 +476,7 @@ export class AniworldAdapter implements SourceAdapter {
     const ov = wanted.override;
     if (ov && ov.source === 'aniworld' && ov.ref.source === 'aniworld' && ov.ref.kind === 'movie') {
       const ref = ov.ref;
+      if (wanted.excludeSites?.includes(ref.site)) return { status: 'not_found', reason: reasonSiteFailed(ref.site), candidates: [] };
       const langs = await this.movieLanguages(ref).catch((err: unknown) => {
         this.log.warn(`Sprachen für ${ref.episodeUrl} nicht lesbar: ${errMsg(err)}`);
         return SITE_FALLBACK_LANGUAGES[ref.site] ?? (['German Dub'] as Language[]);
@@ -485,7 +491,7 @@ export class AniworldAdapter implements SourceAdapter {
     const candidates: Candidate[] = [];
     let languageMissing = false;
     let ambiguous = false;
-    for (const site of this.sitesFor('movie', wanted.category)) {
+    for (const site of this.sitesFor('movie', wanted.category, wanted.excludeSites)) {
       const films = await this.findFilms(site, titles, wanted.meta.year, candidates);
       const distinct = [...new Map(films.map((f) => [normalizeUrl(f.ep.url), f])).values()];
       if (distinct.length > 1) {
@@ -720,7 +726,7 @@ export class AniworldAdapter implements SourceAdapter {
     for (const { id, p } of parsed) {
       if (!p) continue;
       if (this.cancelledLocally.has(cancelKey(p.queueId, p.episodeUrl))) {
-        out.set(id, { state: 'failed', error: 'Abgebrochen' });
+        out.set(id, { state: 'failed', error: 'Abgebrochen', cancelled: true });
         continue;
       }
       const item = items.get(p.queueId);
@@ -772,7 +778,7 @@ export class AniworldAdapter implements SourceAdapter {
       case 'failed':
       case 'cancelled': {
         if (failMsg) return { state: 'failed', error: failMsg };
-        if (item.status === 'cancelled' && idx >= item.current_episode) return { state: 'failed', error: 'Im AniWorld-Downloader abgebrochen' };
+        if (item.status === 'cancelled' && idx >= item.current_episode) return { state: 'failed', error: 'Im AniWorld-Downloader abgebrochen', cancelled: true };
         const found = await locate();
         if (found) return found;
         // "failed" without episode errors = worker crashed: episodes before current_episode were finished
