@@ -311,6 +311,76 @@ describe('retries', () => {
   });
 });
 
+describe('notifications (issue #14)', () => {
+  it('final failure notifies once, retryable failures do not', async () => {
+    const movieId = await h.addMovie();
+    h.xtream.movieFn = found('xtream');
+    h.xtream.enqueueFn = () => ({ ok: false, error: 'kaputt' });
+    h.engine.requestMovie(movieId, { seerrUserId: null });
+    await h.engine.tick();
+    await h.engine.tick();
+    expect(h.engine.jobs.all()[0]).toMatchObject({ state: 'failed', attempts: 1 });
+    expect(h.notified).toEqual([]);
+    h.advance(FAILED_BACKOFF_MS);
+    await h.engine.tick();
+    await h.engine.tick();
+    expect(h.notified).toEqual([]);
+    h.advance(2 * FAILED_BACKOFF_MS);
+    await h.engine.tick();
+    await h.engine.tick();
+    expect(h.engine.jobs.all()[0]).toMatchObject({ state: 'failed', attempts: 3, nextAttemptAt: null });
+    expect(h.notified).toEqual(['Fehlgeschlagen: Spirited Away (2001) – xtream: kaputt']);
+    h.advance(HOUR);
+    await h.engine.tick();
+    expect(h.notified).toHaveLength(1);
+  });
+
+  it('lowering failedMaxAttempts ends pending retries with a notification', async () => {
+    const movieId = await h.addMovie();
+    h.xtream.movieFn = found('xtream');
+    h.xtream.enqueueFn = () => ({ ok: false, error: 'kaputt' });
+    h.engine.requestMovie(movieId, { seerrUserId: null });
+    await h.engine.tick();
+    await h.engine.tick();
+    expect(h.engine.jobs.all()[0]).toMatchObject({ state: 'failed', attempts: 1 });
+    expect(h.notified).toEqual([]);
+    h.settings.update({ failedMaxAttempts: 1 });
+    await h.engine.tick();
+    expect(h.engine.jobs.all()[0]).toMatchObject({ state: 'failed', nextAttemptAt: null });
+    expect(h.notified).toEqual(['Fehlgeschlagen: Spirited Away (2001) – xtream: kaputt']);
+    await h.engine.tick();
+    expect(h.notified).toHaveLength(1);
+  });
+
+  it('not_found notifies once, not again after the automatic re-search', async () => {
+    const movieId = await h.addMovie();
+    h.engine.requestMovie(movieId, { seerrUserId: null });
+    await h.engine.tick();
+    expect(h.engine.jobs.all()[0]!.state).toBe('not_found');
+    expect(h.notified).toHaveLength(1);
+    expect(h.notified[0]).toMatch(/^Nicht gefunden: Spirited Away \(2001\) – /);
+    h.advance(12 * HOUR);
+    await h.engine.tick();
+    expect(h.xtream.movieWanted).toHaveLength(2);
+    expect(h.engine.jobs.all()[0]!.state).toBe('not_found');
+    expect(h.notified).toHaveLength(1);
+  });
+
+  it('a download failure with fallback to the next source does not notify', async () => {
+    const movieId = await h.addMovie();
+    h.xtream.movieFn = found('xtream');
+    h.aniworld.movieFn = found('aniworld');
+    h.engine.requestMovie(movieId, { seerrUserId: null });
+    await h.engine.tick();
+    const job = h.engine.jobs.all()[0]!;
+    h.xtream.statuses.set(job.downloadId!, { state: 'failed', error: 'HTTP 404' });
+    await h.engine.tick();
+    await h.engine.tick();
+    expect(h.engine.jobs.get(job.id)).toMatchObject({ state: 'queued', source: 'aniworld' });
+    expect(h.notified).toEqual([]);
+  });
+});
+
 describe('download fallback (issue #15)', () => {
   it('xtream download fails → aniworld is tried in the same attempt, xtream is not searched again', async () => {
     const movieId = await h.addMovie();
