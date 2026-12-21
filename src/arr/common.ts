@@ -1,4 +1,5 @@
 /** Routes shared by the fake Sonarr and Radarr. */
+import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { nowIso, parseJson } from '../core/db.ts';
 import { QUEUE_VISIBLE_STATES, type MediaCategory } from '../domain/types.ts';
@@ -243,7 +244,7 @@ export function registerCommonRoutes(app: FastifyInstance, ctx: ArrContext): voi
   app.post('/rootfolder', async (req, reply) => {
     const parsed = rootFolderPostSchema.safeParse(camelKeys(req.body));
     if (!parsed.success) return sendValidation(reply, zodFailures(parsed.error, req.body));
-    if (!parsed.data.path.startsWith('/')) return sendValidation(reply, [{ propertyName: 'Path', errorMessage: 'Invalid Path', attemptedValue: parsed.data.path }]);
+    if (!path.isAbsolute(parsed.data.path)) return sendValidation(reply, [{ propertyName: 'Path', errorMessage: 'Invalid Path', attemptedValue: parsed.data.path }]);
     const kind: MediaCategory = ctx.app === 'sonarr' ? 'series' : 'movie';
     const row = library.rootFolders.add(parsed.data.path, kind);
     return sendJson(reply, 201, await rootFolderResource(ctx, row));

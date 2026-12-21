@@ -44,7 +44,7 @@ describe('download ids and urls', () => {
   });
 
   it('maps custom paths', () => {
-    expect(mapDownloaderPath('/app/Downloads/Anime', '/app/Downloads', '/downloads/aniworld')).toBe('/downloads/aniworld/Anime');
+    expect(mapDownloaderPath('/app/Downloads/Anime', '/app/Downloads', '/downloads/aniworld')).toBe(path.normalize('/downloads/aniworld/Anime'));
     expect(mapDownloaderPath('/media/anime', '/app/Downloads', '/downloads/aniworld')).toBe('/media/anime');
   });
 
