@@ -124,6 +124,8 @@ export interface MovieWanted {
   category: MediaCategory; // 'movie' or 'anime'
   langs: LanguagePrefs;
   override: MatchOverride | null;
+  /** Sites whose download already failed for this request – skip them (download fallback). */
+  excludeSites?: readonly AniworldSite[];
 }
 
 export interface EpisodeWanted {
@@ -140,6 +142,8 @@ export interface SeriesWanted {
   langs: LanguagePrefs;
   episodes: EpisodeWanted[];
   override: MatchOverride | null;
+  /** Sites whose download already failed for this request – skip them (download fallback). */
+  excludeSites?: readonly AniworldSite[];
 }
 
 export interface Candidate {
@@ -187,6 +191,8 @@ export interface DownloadStatus {
    */
   fileVerified?: boolean;
   error?: string | null;
+  /** With state 'failed': the download was cancelled on purpose (not a source fault) – no fallback to the next source. */
+  cancelled?: boolean;
 }
 
 export interface SourceAdapter {

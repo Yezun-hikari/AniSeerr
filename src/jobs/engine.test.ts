@@ -252,6 +252,8 @@ describe('retries', () => {
     h.xtream.movieFn = found('xtream');
     h.xtream.enqueueFn = () => ({ ok: false, error: 'kaputt' });
     h.engine.requestMovie(movieId, { seerrUserId: null });
+    // Each attempt takes two ticks: refused at xtream → fallback search (aniworld: not found) → failed.
+    await h.engine.tick();
     await h.engine.tick();
     const id = h.engine.jobs.all()[0]!.id;
     let job = h.engine.jobs.get(id)!;
@@ -265,10 +267,12 @@ describe('retries', () => {
     expect(h.engine.jobs.get(id)!.attempts).toBe(1);
     h.advance(1000);
     await h.engine.tick();
+    await h.engine.tick();
     job = h.engine.jobs.get(id)!;
     expect(job).toMatchObject({ state: 'failed', attempts: 2 });
     expect(job.nextAttemptAt).toBe(new Date(h.clock.t.getTime() + 2 * FAILED_BACKOFF_MS).toISOString());
     h.advance(2 * FAILED_BACKOFF_MS);
+    await h.engine.tick();
     await h.engine.tick();
     job = h.engine.jobs.get(id)!;
     expect(job).toMatchObject({ state: 'failed', attempts: 3, nextAttemptAt: null });
@@ -287,7 +291,136 @@ describe('retries', () => {
     const job = h.engine.jobs.all()[0]!;
     h.xtream.statuses.set(job.downloadId!, { state: 'failed', error: 'HTTP 404' });
     await h.engine.tick();
-    expect(h.engine.jobs.get(job.id)).toMatchObject({ state: 'failed', attempts: 1, lastError: 'HTTP 404' });
+    // First the fallback search (aniworld finds nothing), then the attempt fails with the download error.
+    expect(h.engine.jobs.get(job.id)).toMatchObject({ state: 'searching', attempts: 0, failedSources: ['xtream'] });
+    await h.engine.tick();
+    expect(h.engine.jobs.get(job.id)).toMatchObject({ state: 'failed', attempts: 1, lastError: 'HTTP 404', failedSources: [] });
+  });
+
+  it('a download cancelled at the source fails the attempt without fallback', async () => {
+    const movieId = await h.addMovie();
+    h.xtream.movieFn = found('xtream');
+    h.aniworld.movieFn = found('aniworld');
+    h.engine.requestMovie(movieId, { seerrUserId: null });
+    await h.engine.tick();
+    const job = h.engine.jobs.all()[0]!;
+    h.xtream.statuses.set(job.downloadId!, { state: 'failed', error: 'Im AniWorld-Downloader abgebrochen', cancelled: true });
+    await h.engine.tick();
+    expect(h.engine.jobs.get(job.id)).toMatchObject({ state: 'failed', attempts: 1, source: 'xtream', failedSources: [] });
+    expect(h.aniworld.enqueued).toHaveLength(0);
+  });
+});
+
+describe('download fallback (issue #15)', () => {
+  it('xtream download fails → aniworld is tried in the same attempt, xtream is not searched again', async () => {
+    const movieId = await h.addMovie();
+    h.xtream.movieFn = found('xtream');
+    h.aniworld.movieFn = found('aniworld');
+    h.engine.requestMovie(movieId, { seerrUserId: null });
+    await h.engine.tick();
+    const job = h.engine.jobs.all()[0]!;
+    expect(job.source).toBe('xtream');
+    h.xtream.statuses.set(job.downloadId!, { state: 'failed', error: 'HTTP 404' });
+    await h.engine.tick();
+    const mid = h.engine.jobs.get(job.id)!;
+    expect(mid).toMatchObject({ state: 'searching', attempts: 0, failedSources: ['xtream'], lastError: 'HTTP 404', downloadId: null });
+    expect(h.engine.jobs.events(job.id).at(-1)!.message).toBe('Download bei xtream fehlgeschlagen (HTTP 404) – nächste Quelle wird versucht');
+    await h.engine.tick();
+    const after = h.engine.jobs.get(job.id)!;
+    expect(after).toMatchObject({ state: 'queued', source: 'aniworld', attempts: 0, failedSources: ['xtream'], lastError: null });
+    expect(h.xtream.movieWanted).toHaveLength(1);
+    expect(h.aniworld.movieWanted).toHaveLength(1);
+    expect(h.aniworld.movieWanted[0]!.excludeSites).toEqual([]);
+  });
+
+  it('all sources fail → failed with the last download error; the retry starts at xtream again', async () => {
+    const movieId = await h.addMovie();
+    h.xtream.movieFn = found('xtream');
+    // Like the real adapter: an excluded site is skipped.
+    h.aniworld.movieFn = (w) => (w.excludeSites?.includes('aniworld') ? { status: 'not_found', reason: 'nichts', candidates: [] } : found('aniworld')());
+    h.engine.requestMovie(movieId, { seerrUserId: null });
+    await h.engine.tick();
+    const id = h.engine.jobs.all()[0]!.id;
+    h.xtream.statuses.set(h.engine.jobs.get(id)!.downloadId!, { state: 'failed', error: 'HTTP 404' });
+    await h.engine.tick();
+    await h.engine.tick();
+    expect(h.engine.jobs.get(id)).toMatchObject({ state: 'queued', source: 'aniworld' });
+    h.aniworld.statuses.set(h.engine.jobs.get(id)!.downloadId!, { state: 'failed', error: 'Hoster offline' });
+    await h.engine.tick();
+    expect(h.engine.jobs.get(id)).toMatchObject({ state: 'searching', failedSources: ['xtream', 'aniworld:aniworld'] });
+    await h.engine.tick();
+    expect(h.aniworld.movieWanted.at(-1)!.excludeSites).toEqual(['aniworld']);
+    expect(h.xtream.movieWanted).toHaveLength(1);
+    let job = h.engine.jobs.get(id)!;
+    expect(job).toMatchObject({ state: 'failed', attempts: 1, lastError: 'Hoster offline', failedSources: [] });
+
+    h.advance(FAILED_BACKOFF_MS);
+    await h.engine.tick();
+    expect(h.xtream.movieWanted).toHaveLength(2);
+    expect(h.xtream.movieWanted[1]!.excludeSites).toEqual([]);
+    job = h.engine.jobs.get(id)!;
+    expect(job).toMatchObject({ state: 'queued', source: 'xtream', attempts: 1, failedSources: [] });
+  });
+
+  it('episode: failed AniWorld site → next search excludes it and the job is queued at the next site', async () => {
+    await h.addSeries();
+    const e1 = h.episodeId(1, 1);
+    h.aniworld.episodesFn = (w) =>
+      new Map(
+        w.episodes.map((e) => [
+          e.episodeId,
+          { status: 'found', ref: { ...episodeRef('aniworld', 1, 1), site: w.excludeSites?.includes('aniworld') ? 'sto' : 'aniworld' }, language: 'German Dub' },
+        ]),
+      );
+    h.engine.requestEpisodes([e1], { seerrUserId: null });
+    await h.engine.tick();
+    let job = h.engine.jobs.latestForEpisode(e1)!;
+    expect(job).toMatchObject({ state: 'queued', source: 'aniworld', sourceRef: { site: 'aniworld' } });
+    h.aniworld.statuses.set(job.downloadId!, { state: 'failed', error: 'Kein Hoster' });
+    await h.engine.tick();
+    expect(h.engine.jobs.get(job.id)).toMatchObject({ state: 'searching', failedSources: ['aniworld:aniworld'] });
+    await h.engine.tick();
+    expect(h.aniworld.seriesWanted).toHaveLength(2);
+    expect(h.aniworld.seriesWanted[1]!.excludeSites).toEqual(['aniworld']);
+    expect(h.xtream.seriesWanted[1]!.excludeSites).toEqual(['aniworld']); // xtream itself is not excluded
+    job = h.engine.jobs.get(job.id)!;
+    expect(job).toMatchObject({ state: 'queued', source: 'aniworld', sourceRef: { site: 'sto' }, attempts: 0, failedSources: ['aniworld:aniworld'] });
+  });
+
+  it('enqueue refused at xtream → falls back to aniworld', async () => {
+    const movieId = await h.addMovie();
+    h.xtream.movieFn = found('xtream');
+    h.xtream.enqueueFn = () => ({ ok: false, error: 'kaputt' });
+    h.aniworld.movieFn = found('aniworld');
+    h.engine.requestMovie(movieId, { seerrUserId: null });
+    await h.engine.tick();
+    const id = h.engine.jobs.all()[0]!.id;
+    expect(h.engine.jobs.get(id)).toMatchObject({ state: 'searching', failedSources: ['xtream'], lastError: 'xtream: kaputt', attempts: 0 });
+    await h.engine.tick();
+    expect(h.engine.jobs.get(id)).toMatchObject({ state: 'queued', source: 'aniworld', attempts: 0, lastError: null });
+    expect(h.xtream.movieWanted).toHaveLength(1);
+  });
+
+  it('manual retry and a forced re-request clear failedSources', async () => {
+    const movieId = await h.addMovie();
+    h.xtream.movieFn = found('xtream');
+    h.xtream.enqueueFn = () => ({ ok: false, error: 'kaputt' });
+    h.engine.requestMovie(movieId, { seerrUserId: null });
+    await h.engine.tick();
+    const id = h.engine.jobs.all()[0]!.id;
+    expect(h.engine.jobs.get(id)!.failedSources).toEqual(['xtream']);
+    await h.engine.cancelJob(id, 'abgebrochen');
+    expect(h.engine.jobs.get(id)).toMatchObject({ state: 'cancelled', failedSources: ['xtream'] });
+    expect(h.engine.retryJob(id)).toBe('ok');
+    expect(h.engine.jobs.get(id)).toMatchObject({ state: 'searching', failedSources: [] });
+
+    await h.engine.tick(); // refused again → searching with ['xtream']
+    await h.engine.cancelJob(id, 'abgebrochen');
+    h.engine.jobs.transition(id, 'searching', 'test');
+    h.engine.jobs.transition(id, 'not_found', 'test');
+    expect(h.engine.jobs.get(id)!.failedSources).toEqual(['xtream']);
+    h.engine.requestMovie(movieId, { seerrUserId: null, force: true });
+    expect(h.engine.jobs.get(id)).toMatchObject({ state: 'searching', failedSources: [] });
   });
 });
 

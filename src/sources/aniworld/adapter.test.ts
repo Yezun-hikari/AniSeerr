@@ -7,7 +7,7 @@ import { createLogger, setLogSink } from '../../core/logger.ts';
 import type { DownloadRequest, MatchOverride, MovieWanted, SeriesWanted } from '../../domain/contracts.ts';
 import type { AniworldEpisodeRef, Language, MovieRow, SeriesRow } from '../../domain/types.ts';
 import { FakeAniworld } from '../../../test/fixtures/aniworld/fakeServer.ts';
-import { AniworldAdapter, REASON_AMBIGUOUS, REASON_LANGUAGE, REASON_NOT_FOUND } from './adapter.ts';
+import { AniworldAdapter, REASON_AMBIGUOUS, REASON_LANGUAGE, REASON_NOT_FOUND, reasonSiteFailed } from './adapter.ts';
 import { makeDownloadId } from './files.ts';
 
 const AW = 'https://aniworld.to/anime/stream';
@@ -245,6 +245,30 @@ describe('resolveEpisodes', () => {
     expect(fake.requests.some((x) => x.path === '/api/search')).toBe(false);
   });
 
+  it('excludeSites: failed site skipped → next site; all excluded → not_found; excluded override → not_found', async () => {
+    setupFrieren();
+    settings = { ...settings, sitesAnime: ['aniworld', 'sto'] };
+    const sto = 'https://serienstream.to/serie/frieren';
+    fake.search.set('sto|sousou no frieren', [{ title: 'Frieren', url: sto }]);
+    fake.series.set(sto, { title: 'Sousou no Frieren', release_year: '2023' });
+    fake.seasons.set(sto, [{ url: `${sto}/staffel-1`, season_number: 1, episode_count: 2, are_movies: false }]);
+    fake.episodes.set(`${sto}/staffel-1`, [{ url: `${sto}/staffel-1/episode-1`, episode_number: 1, available_languages: ['German Dub'] }]);
+    const r = (await adapter.resolveEpisodes(seriesWanted({ excludeSites: ['aniworld'] }))).get(101)!;
+    expect(r).toMatchObject({ status: 'found', ref: { site: 'sto', episodeUrl: `${sto}/staffel-1/episode-1` } });
+    expect(fake.requests.some((x) => x.path === '/api/search' && (x.body as { site?: string }).site === 'aniworld')).toBe(false);
+    const none = await adapter.resolveEpisodes(seriesWanted({ excludeSites: ['aniworld', 'sto'] }));
+    expect(none.get(101)).toMatchObject({ status: 'not_found', reason: REASON_NOT_FOUND });
+    const override: MatchOverride = {
+      source: 'aniworld',
+      ref: { source: 'aniworld', kind: 'series', site: 'aniworld', seriesUrl: FRIEREN },
+      seasonMap: null,
+      episodeOffset: 0,
+    };
+    const ov = await adapter.resolveEpisodes(seriesWanted({ override, excludeSites: ['aniworld'] }));
+    expect(ov.get(101)).toMatchObject({ status: 'not_found', reason: reasonSiteFailed('aniworld') });
+    expect(ov.get(102)).toMatchObject({ status: 'not_found', reason: reasonSiteFailed('aniworld') });
+  });
+
   it('unknown season / episode → not_found', async () => {
     setupFrieren();
     const res = await adapter.resolveEpisodes(seriesWanted({ episodes: [{ episodeId: 9, seasonNumber: 5, episodeNumber: 1, absoluteEpisodeNumber: null }] }));
@@ -274,6 +298,25 @@ describe('resolveMovie', () => {
     expect(r).toMatchObject({ status: 'found', ref: { site: 'megakino', episodeUrl: page, seriesUrl: page } });
     const wrong = await adapter.resolveMovie(movieWanted({ titles: ['Dune'], year: 1984 }));
     expect(wrong).toMatchObject({ status: 'not_found', reason: REASON_NOT_FOUND });
+  });
+
+  it('excludeSites: failed movie site skipped → next site; excluded override → not_found', async () => {
+    const mk = 'https://megakino.to/films/123-dune';
+    const fp = 'https://filmpalast.to/stream/dune';
+    settings = { ...settings, sitesMovies: ['megakino', 'filmpalast'] };
+    for (const [site, page] of [['megakino', mk], ['filmpalast', fp]] as const) {
+      fake.search.set(`${site}|dune`, [{ title: 'Dune', url: page }]);
+      fake.series.set(page, { title: 'Dune', release_year: '2021' });
+      fake.seasons.set(page, [{ url: page, season_number: 1, episode_count: 1, are_movies: true }]);
+      fake.episodes.set(page, [{ url: page, episode_number: 1, title_en: 'Dune', available_languages: ['German Dub'] }]);
+    }
+    const r = await adapter.resolveMovie(movieWanted({ titles: ['Dune'], year: 2021, excludeSites: ['megakino'] }));
+    expect(r).toMatchObject({ status: 'found', ref: { site: 'filmpalast', episodeUrl: fp } });
+    const none = await adapter.resolveMovie(movieWanted({ titles: ['Dune'], year: 2021, excludeSites: ['megakino', 'filmpalast'] }));
+    expect(none).toMatchObject({ status: 'not_found', reason: REASON_NOT_FOUND });
+    const override: MatchOverride = { source: 'aniworld', ref: { source: 'aniworld', kind: 'movie', site: 'megakino', seriesUrl: mk, episodeUrl: mk }, seasonMap: null, episodeOffset: 0 };
+    const ov = await adapter.resolveMovie(movieWanted({ titles: ['Dune'], year: 2021, override, excludeSites: ['megakino'] }));
+    expect(ov).toMatchObject({ status: 'not_found', reason: reasonSiteFailed('megakino') });
   });
 
   it('movie override uses the given ref and checks the language', async () => {
@@ -422,7 +465,7 @@ describe('poll', () => {
     const res = await adapter.poll([makeDownloadId(failed.id, eps[0]!), ...ids(cancelled.id)]);
     expect(res.get(makeDownloadId(failed.id, eps[0]!))!.error).toContain('Captcha');
     expect(res.get(ids(cancelled.id)[0]!)!.state).toBe('completed');
-    expect(res.get(ids(cancelled.id)[1]!)).toMatchObject({ state: 'failed', error: 'Im AniWorld-Downloader abgebrochen' });
+    expect(res.get(ids(cancelled.id)[1]!)).toMatchObject({ state: 'failed', error: 'Im AniWorld-Downloader abgebrochen', cancelled: true });
   });
 
   it('crashed item ("failed" without errors) → finished episodes count as done', async () => {
@@ -507,7 +550,7 @@ describe('cancel', () => {
     const row = fake.addQueueRow({ title: 'F', episodes: eps });
     await adapter.cancel(makeDownloadId(row.id, eps[0]!));
     expect(fake.requests.some((r) => r.path.endsWith('/cancel'))).toBe(false);
-    expect((await adapter.poll([makeDownloadId(row.id, eps[0]!)])).get(makeDownloadId(row.id, eps[0]!))).toMatchObject({ state: 'failed', error: 'Abgebrochen' });
+    expect((await adapter.poll([makeDownloadId(row.id, eps[0]!)])).get(makeDownloadId(row.id, eps[0]!))).toMatchObject({ state: 'failed', error: 'Abgebrochen', cancelled: true });
     expect(row.status).toBe('queued');
     await adapter.cancel(makeDownloadId(row.id, eps[1]!));
     expect(fake.requests.filter((r) => r.path === `/api/queue/${row.id}/cancel`)).toHaveLength(1);

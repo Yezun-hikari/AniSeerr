@@ -10,7 +10,7 @@ const TRANSITIONS: Record<JobState, readonly JobState[]> = {
   found: ['queued', 'failed', 'searching', 'cancelled'],
   not_found: ['searching', 'found', 'cancelled'],
   queued: ['downloading', 'importing', 'failed', 'cancelled', 'queued', 'searching'],
-  downloading: ['importing', 'failed', 'cancelled', 'queued', 'downloading'],
+  downloading: ['importing', 'failed', 'cancelled', 'queued', 'downloading', 'searching'],
   importing: ['imported', 'failed', 'cancelled', 'queued'],
   imported: ['requested', 'searching'],
   failed: ['searching', 'found', 'cancelled'],
@@ -22,7 +22,8 @@ const TRANSITIONS: Record<JobState, readonly JobState[]> = {
  * - queued → queued / downloading → downloading: progress updates and re-enqueue after a restart.
  * - downloading → queued: source lost the download (e.g. restart) and it is re-enqueued.
  * - queued → importing: a source reports completion without ever reporting "downloading" (fast/poll gap).
- * - queued → searching / found → searching: the source refused the enqueue → try the next source.
+ * - found/queued/downloading → searching: the source refused the enqueue or the download failed
+ *   → search again without that source/site (download fallback, issue #15).
  * - not_found/failed/cancelled → found: manual correction sets a match directly.
  * - imported → requested/searching: file deleted on disk or "search again" forced by the user.
  * - importing → queued: restart recovery (import interrupted) or the source forgot the finished download;
