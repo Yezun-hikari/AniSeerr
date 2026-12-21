@@ -24,15 +24,17 @@ import type {
   SeriesMeta,
   SourceAdapter,
 } from '../domain/contracts.ts';
-import type {
-  EpisodeRow,
-  JobRow,
-  JobState,
-  LanguagePrefs,
-  MediaCategory,
-  MovieRow,
-  SeriesRow,
-  SourceName,
+import {
+  sourceKey,
+  type AniworldSite,
+  type EpisodeRow,
+  type JobRow,
+  type JobState,
+  type LanguagePrefs,
+  type MediaCategory,
+  type MovieRow,
+  type SeriesRow,
+  type SourceName,
 } from '../domain/types.ts';
 import { Importer, type ImportOptions } from '../importer/importer.ts';
 import type { Library } from '../library/index.ts';
@@ -293,7 +295,7 @@ export class JobEngine implements JobControl {
   /** Brings an existing job back to life when appropriate (see JobControl docs). */
   private restart(job: JobRow, hasFile: boolean, opts: RequestOptions): void {
     if (opts.seerrUserId !== null && opts.seerrUserId !== job.seerrUserId) this.jobs.update(job.id, { seerrUserId: opts.seerrUserId });
-    const reset: JobPatch = { attempts: 0, lastError: null, nextAttemptAt: null, notFoundSince: null, downloadId: null, etaAt: null };
+    const reset: JobPatch = { attempts: 0, lastError: null, nextAttemptAt: null, notFoundSince: null, downloadId: null, etaAt: null, failedSources: [] };
     if (ACTIVE.includes(job.state)) return;
     if (job.state === 'imported') {
       if (!hasFile) this.jobs.transition(job.id, 'requested', 'Datei fehlt – erneut angefragt', reset);
@@ -349,6 +351,7 @@ export class JobEngine implements JobControl {
       notFoundSince: null,
       downloadId: null,
       etaAt: null,
+      failedSources: [],
     });
     this.kick();
     return 'ok';
@@ -360,7 +363,7 @@ export class JobEngine implements JobControl {
    */
   async researchJobs(jobIds: number[], reason: string, opts: { restartDownloads: boolean }): Promise<number> {
     let n = 0;
-    const reset: JobPatch = { attempts: 0, lastError: null, nextAttemptAt: null, notFoundSince: null, downloadId: null, etaAt: null };
+    const reset: JobPatch = { attempts: 0, lastError: null, nextAttemptAt: null, notFoundSince: null, downloadId: null, etaAt: null, failedSources: [] };
     for (const id of jobIds) {
       const job = this.jobs.get(id);
       if (!job) continue;
@@ -447,12 +450,44 @@ export class JobEngine implements JobControl {
     return new Date(this.now().getTime() + offsetMs).toISOString();
   }
 
-  /** → failed with attempts+1 and backoff (no backoff once max attempts are used up). */
+  /**
+   * → failed with attempts+1 and backoff (no backoff once max attempts are used up). The attempt is
+   * over, so failedSources is reset: the next retry tries all sources from the top again.
+   */
   private fail(job: JobRow, reason: string, opts: { retryable?: boolean; expectFrom?: JobState } = {}): void {
     const max = this.settings.get().failedMaxAttempts;
     const attempts = opts.retryable === false ? Math.max(max, job.attempts + 1) : job.attempts + 1;
     const nextAttemptAt = attempts < max ? this.nowIso(FAILED_BACKOFF_MS * attempts) : null;
-    this.jobs.transition(job.id, 'failed', reason, { attempts, lastError: reason, nextAttemptAt, etaAt: null }, opts.expectFrom ?? job.state);
+    this.jobs.transition(job.id, 'failed', reason, { attempts, lastError: reason, nextAttemptAt, etaAt: null, failedSources: [] }, opts.expectFrom ?? job.state);
+  }
+
+  /**
+   * The download at the job's source failed (status 'failed' or enqueue refused): back to searching
+   * with that source/site excluded, so the next one in priority order is tried within the same
+   * attempt (issue #15). Once no source is left, the search ends in fail() with this error.
+   */
+  private downloadFailed(job: JobRow, error: string): void {
+    if (!job.sourceRef) {
+      this.fail(job, error);
+      return;
+    }
+    const key = sourceKey(job.sourceRef);
+    const failedSources = [...new Set([...job.failedSources, key])];
+    this.jobs.transition(
+      job.id,
+      'searching',
+      `Download bei ${key} fehlgeschlagen (${error}) – nächste Quelle wird versucht`,
+      { failedSources, lastError: error, downloadId: null, etaAt: null, bytesTotal: null, bytesDone: null },
+      job.state,
+    );
+    this.kick();
+  }
+
+  /** Search ended without a hit: after a failed download the attempt failed (keeps the download error), else not_found / fail. */
+  private searchMissed(job: JobRow, reason: string, definitive: boolean): void {
+    if (job.failedSources.length) this.fail(job, job.lastError ?? reason, { expectFrom: 'searching' });
+    else if (definitive) this.notFound(job, reason);
+    else this.fail(job, reason, { expectFrom: 'searching' });
   }
 
   private notFound(job: JobRow, reason: string): void {
@@ -485,8 +520,12 @@ export class JobEngine implements JobControl {
     return series.isAnime || series.seriesType === 'anime' || this.animeIndex?.isAnimeTvdb(series.tvdbId) ? 'anime' : 'series';
   }
 
-  /** Enabled sources in priority order; sources with a manual override come first. */
-  private plan(kind: 'movie' | 'series', mediaId: number): { adapter: SourceAdapter; override: MatchOverride | null }[] {
+  /**
+   * Enabled sources in priority order; sources with a manual override come first. Sources in
+   * `failedSources` are skipped: xtream by name (its key is 'xtream'), any adapter whose override
+   * pins a failed source/site. Single AniWorld sites are excluded by the adapter via excludeSites.
+   */
+  private plan(kind: 'movie' | 'series', mediaId: number, failedSources: readonly string[]): { adapter: SourceAdapter; override: MatchOverride | null }[] {
     const enabled = this.sources.filter((a) => {
       try {
         return a.isEnabled();
@@ -494,8 +533,15 @@ export class JobEngine implements JobControl {
         return false;
       }
     });
-    const withOv = enabled.map((adapter) => ({ adapter, override: this.library.overrides.get(kind, mediaId, adapter.name) as MatchOverride | null }));
+    const withOv = enabled
+      .map((adapter) => ({ adapter, override: this.library.overrides.get(kind, mediaId, adapter.name) as MatchOverride | null }))
+      .filter(({ adapter, override }) => !failedSources.includes(adapter.name) && !(override && failedSources.includes(sourceKey(override.ref))));
     return [...withOv.filter((x) => x.override), ...withOv.filter((x) => !x.override)];
+  }
+
+  /** AniWorld sites among the failed source keys ('aniworld:<site>'). */
+  private excludeSites(failedSources: readonly string[]): AniworldSite[] {
+    return failedSources.filter((k) => k.startsWith('aniworld:')).map((k) => k.slice('aniworld:'.length) as AniworldSite);
   }
 
   // ================================================================ phase: retries
@@ -537,21 +583,22 @@ export class JobEngine implements JobControl {
         this.fail(job, `Suche fehlgeschlagen: ${errMsg(err)}`, { expectFrom: 'searching' });
       }
     }
-    // Episodes: one resolve call per series (and requesting user, whose languages may differ).
+    // Episodes: one resolve call per series, requesting user (languages may differ) and set of failed sources.
     const episodeJobs = searching.filter((j) => j.kind === 'episode' && j.episodeId !== null);
     const episodes = new Map(this.library.series.episodesByIds(episodeJobs.map((j) => j.episodeId!)).map((e) => [e.id, e]));
-    const groups = new Map<string, { seriesId: number; seerrUserId: number | null; items: { job: JobRow; ep: EpisodeRow }[] }>();
+    const groups = new Map<string, { seriesId: number; seerrUserId: number | null; failedSources: string[]; items: { job: JobRow; ep: EpisodeRow }[] }>();
     for (const job of episodeJobs) {
       const ep = episodes.get(job.episodeId!);
       if (!ep) continue;
-      const key = `${ep.seriesId}|${job.seerrUserId ?? ''}`;
-      const g = groups.get(key) ?? { seriesId: ep.seriesId, seerrUserId: job.seerrUserId, items: [] };
+      const failedSources = [...job.failedSources].sort();
+      const key = `${ep.seriesId}|${job.seerrUserId ?? ''}|${JSON.stringify(failedSources)}`;
+      const g = groups.get(key) ?? { seriesId: ep.seriesId, seerrUserId: job.seerrUserId, failedSources, items: [] };
       g.items.push({ job, ep });
       groups.set(key, g);
     }
     for (const g of groups.values()) {
       try {
-        await this.resolveSeriesGroup(g.seriesId, g.seerrUserId, g.items);
+        await this.resolveSeriesGroup(g.seriesId, g.seerrUserId, g.failedSources, g.items);
       } catch (err) {
         for (const { job } of g.items) this.fail(job, `Suche fehlgeschlagen: ${errMsg(err)}`, { expectFrom: 'searching' });
       }
@@ -574,17 +621,18 @@ export class JobEngine implements JobControl {
     }
     const category = this.movieCategory(movie);
     const langs = this.langsFor(category, job.seerrUserId);
-    const plan = this.plan('movie', movie.id);
+    const plan = this.plan('movie', movie.id, job.failedSources);
     if (!plan.length) {
-      this.notFound(job, 'Keine Quelle aktiviert');
+      this.searchMissed(job, 'Keine Quelle aktiviert', true);
       return;
     }
+    const excludeSites = this.excludeSites(job.failedSources);
     const reasons: string[] = [];
     let definitive = false;
     for (const { adapter, override } of plan) {
       let res: Resolution;
       try {
-        res = await adapter.resolveMovie({ movie, meta, category, langs, override });
+        res = await adapter.resolveMovie({ movie, meta, category, langs, override, excludeSites });
       } catch (err) {
         reasons.push(`${adapter.name}: Fehler: ${errMsg(err)}`);
         continue;
@@ -596,9 +644,7 @@ export class JobEngine implements JobControl {
       definitive = true;
       reasons.push(`${adapter.name}: ${res.reason}`);
     }
-    const reason = reasons.join('; ');
-    if (definitive) this.notFound(job, reason);
-    else this.fail(job, reason, { expectFrom: 'searching' });
+    this.searchMissed(job, reasons.join('; '), definitive);
   }
 
   private found(job: JobRow, source: SourceName, res: Extract<Resolution, { status: 'found' }>): void {
@@ -627,7 +673,12 @@ export class JobEngine implements JobControl {
     return this.metadata.seriesByTvdb(series.tvdbId);
   }
 
-  private async resolveSeriesGroup(seriesId: number, seerrUserId: number | null, items: { job: JobRow; ep: EpisodeRow }[]): Promise<void> {
+  private async resolveSeriesGroup(
+    seriesId: number,
+    seerrUserId: number | null,
+    failedSources: readonly string[],
+    items: { job: JobRow; ep: EpisodeRow }[],
+  ): Promise<void> {
     const series = this.library.series.get(seriesId);
     if (!series) return;
     let meta: SeriesMeta | null;
@@ -643,11 +694,12 @@ export class JobEngine implements JobControl {
     }
     const category = this.seriesCategory(series);
     const langs = this.langsFor(category, seerrUserId);
-    const plan = this.plan('series', series.id);
+    const plan = this.plan('series', series.id, failedSources);
     if (!plan.length) {
-      for (const { job } of items) this.notFound(job, 'Keine Quelle aktiviert');
+      for (const { job } of items) this.searchMissed(job, 'Keine Quelle aktiviert', true);
       return;
     }
+    const excludeSites = this.excludeSites(failedSources);
     let remaining = [...items];
     const reasons = new Map<number, string[]>(items.map(({ job }) => [job.id, []]));
     const definitive = new Set<number>();
@@ -661,7 +713,7 @@ export class JobEngine implements JobControl {
       }));
       let result: Map<number, Resolution>;
       try {
-        result = await adapter.resolveEpisodes({ series, meta, category, langs, episodes, override });
+        result = await adapter.resolveEpisodes({ series, meta, category, langs, episodes, override, excludeSites });
       } catch (err) {
         for (const { job } of remaining) reasons.get(job.id)!.push(`${adapter.name}: Fehler: ${errMsg(err)}`);
         continue;
@@ -679,11 +731,7 @@ export class JobEngine implements JobControl {
       }
       remaining = next;
     }
-    for (const { job } of remaining) {
-      const reason = reasons.get(job.id)!.join('; ');
-      if (definitive.has(job.id)) this.notFound(job, reason);
-      else this.fail(job, reason, { expectFrom: 'searching' });
-    }
+    for (const { job } of remaining) this.searchMissed(job, reasons.get(job.id)!.join('; '), definitive.has(job.id));
   }
 
   // ================================================================ phase: enqueue
@@ -739,7 +787,7 @@ export class JobEngine implements JobControl {
         if (r?.ok) {
           this.jobs.transition(job.id, 'queued', `${message} (${name})`, { downloadId: r.downloadId, lastError: null, etaAt: null }, job.state);
         } else {
-          this.fail(job, `${name}: ${r ? r.error : 'keine Antwort auf Download-Auftrag'}`);
+          this.downloadFailed(job, `${name}: ${r ? r.error : 'keine Antwort auf Download-Auftrag'}`);
         }
       }
     }
@@ -818,7 +866,8 @@ export class JobEngine implements JobControl {
         return;
       case 'failed':
         if (job.state === 'importing') return;
-        this.fail(job, st.error || 'Download fehlgeschlagen');
+        if (st.cancelled) this.fail(job, st.error || 'Download abgebrochen');
+        else this.downloadFailed(job, st.error || 'Download fehlgeschlagen');
         return;
       case 'completed': {
         if (!st.filePath) {

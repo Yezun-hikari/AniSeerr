@@ -33,6 +33,7 @@ export type JobPatch = Partial<
     | 'etaAt'
     | 'nextAttemptAt'
     | 'notFoundSince'
+    | 'failedSources'
   >
 >;
 
@@ -49,6 +50,7 @@ const COLUMNS: Record<keyof JobPatch, string> = {
   etaAt: 'eta_at',
   nextAttemptAt: 'next_attempt_at',
   notFoundSince: 'not_found_since',
+  failedSources: 'failed_sources',
 };
 
 const numOrNull = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
@@ -73,6 +75,7 @@ export function mapJob(r: Row): JobRow {
     etaAt: strOrNull(r.eta_at),
     nextAttemptAt: strOrNull(r.next_attempt_at),
     notFoundSince: strOrNull(r.not_found_since),
+    failedSources: parseJson<string[]>(r.failed_sources, []),
     createdAt: String(r.created_at),
     updatedAt: String(r.updated_at),
   };
@@ -80,7 +83,7 @@ export function mapJob(r: Row): JobRow {
 
 function sqlValue(key: keyof JobPatch, v: unknown): string | number | null {
   if (v === undefined || v === null) return null;
-  if (key === 'sourceRef') return JSON.stringify(v);
+  if (key === 'sourceRef' || key === 'failedSources') return JSON.stringify(v);
   return v as string | number;
 }
 

@@ -234,6 +234,8 @@ const MIGRATIONS: string[] = [
     expires_at TEXT NOT NULL
   );
   `,
+  // 2: download fallback – sources whose download failed in the current attempt (JSON array)
+  `ALTER TABLE jobs ADD COLUMN failed_sources TEXT;`,
 ];
 
 export function migrate(db: Db): number {

@@ -32,6 +32,7 @@ const job = (extra: Partial<JobRow>): JobRow => ({
   etaAt: null,
   nextAttemptAt: null,
   notFoundSince: null,
+  failedSources: [],
   createdAt: '',
   updatedAt: '',
   ...extra,
