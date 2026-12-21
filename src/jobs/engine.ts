@@ -68,6 +68,8 @@ export interface JobEngineDeps {
   importer?: Importer;
   /** Interval of refreshLibrary() while started. Default 6 h. */
   libraryRefreshMs?: number;
+  /** Told about jobs that need attention (final failure, first not_found), e.g. by e-mail. */
+  notifier?: { notify(line: string): void };
 }
 
 const errMsg = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -98,6 +100,7 @@ export class JobEngine implements JobControl {
   private firstRefresh: NodeJS.Timeout | null = null;
   private refreshing: Promise<void> | null = null;
   private readonly libraryRefreshMs: number;
+  private readonly notifier: { notify(line: string): void } | undefined;
 
   constructor(deps: JobEngineDeps) {
     this.db = deps.db;
@@ -111,6 +114,7 @@ export class JobEngine implements JobControl {
     this.jobs = new JobRepo(this.db, this.now);
     this.importer = deps.importer ?? new Importer({ library: this.library, sources: this.sources, log: this.log });
     this.libraryRefreshMs = deps.libraryRefreshMs ?? 6 * 3_600_000;
+    this.notifier = deps.notifier;
   }
 
   // ================================================================ lifecycle
@@ -458,7 +462,8 @@ export class JobEngine implements JobControl {
     const max = this.settings.get().failedMaxAttempts;
     const attempts = opts.retryable === false ? Math.max(max, job.attempts + 1) : job.attempts + 1;
     const nextAttemptAt = attempts < max ? this.nowIso(FAILED_BACKOFF_MS * attempts) : null;
-    this.jobs.transition(job.id, 'failed', reason, { attempts, lastError: reason, nextAttemptAt, etaAt: null, failedSources: [] }, opts.expectFrom ?? job.state);
+    const res = this.jobs.transition(job.id, 'failed', reason, { attempts, lastError: reason, nextAttemptAt, etaAt: null, failedSources: [] }, opts.expectFrom ?? job.state);
+    if (res && nextAttemptAt === null) this.notifier?.notify(`Fehlgeschlagen: ${this.jobTitle(job)} – ${reason}`);
   }
 
   /**
@@ -495,13 +500,28 @@ export class JobEngine implements JobControl {
     const since = job.notFoundSince ?? this.nowIso();
     const windowEnd = Date.parse(since) + s.notFoundRetryDays * 86_400_000;
     const next = this.now().getTime() + s.notFoundRetryHours * 3_600_000;
-    this.jobs.transition(
+    const res = this.jobs.transition(
       job.id,
       'not_found',
       reason,
       { lastError: reason, notFoundSince: since, nextAttemptAt: next <= windowEnd ? new Date(next).toISOString() : null },
       'searching',
     );
+    // Automatic re-searches keep notFoundSince: only the first miss is reported.
+    if (res && job.notFoundSince === null) this.notifier?.notify(`Nicht gefunden: ${this.jobTitle(job)} – ${reason}`);
+  }
+
+  /** Display title like in queue(). */
+  private jobTitle(job: JobRow): string {
+    if (job.kind === 'movie') {
+      const m = job.movieId !== null ? this.library.movies.get(job.movieId) : null;
+      if (m) return m.year ? `${m.title} (${m.year})` : m.title;
+    } else {
+      const ep = job.episodeId !== null ? this.library.series.episode(job.episodeId) : null;
+      const series = ep ? this.library.series.get(ep.seriesId) : null;
+      if (ep && series) return `${series.title} - S${pad(ep.seasonNumber)}E${pad(ep.episodeNumber)}`;
+    }
+    return `Job #${job.id}`;
   }
 
   private langsFor(category: MediaCategory, seerrUserId: number | null): LanguagePrefs {
@@ -554,7 +574,9 @@ export class JobEngine implements JobControl {
       const due = Date.parse(job.nextAttemptAt) <= now;
       if (job.state === 'failed') {
         if (job.attempts >= s.failedMaxAttempts) {
+          // failedMaxAttempts was lowered: no more retries, so this is the final failure.
           this.jobs.update(job.id, { nextAttemptAt: null });
+          this.notifier?.notify(`Fehlgeschlagen: ${this.jobTitle(job)} – ${job.lastError ?? 'unbekannter Fehler'}`);
         } else if (due) {
           this.jobs.transition(job.id, 'searching', `Automatischer Neuversuch (${job.attempts + 1}/${s.failedMaxAttempts})`, { downloadId: null, etaAt: null }, 'failed');
         }

@@ -32,7 +32,7 @@ function Section({ title, children, id }: { title: string; children: ComponentCh
   );
 }
 
-function TestButton({ target }: { target: ConnectionTarget }) {
+function TestButton({ target, label = 'Verbindung testen' }: { target: ConnectionTarget; label?: string }) {
   const [result, setResult] = useState<ConnectionTest | null>(null);
   const [busy, setBusy] = useState(false);
   const test = async () => {
@@ -49,7 +49,7 @@ function TestButton({ target }: { target: ConnectionTarget }) {
   return (
     <div class="test-row">
       <button type="button" onClick={test} disabled={busy}>
-        {busy ? 'Teste …' : 'Verbindung testen'}
+        {busy ? 'Teste …' : label}
       </button>
       {result && <span class={result.ok ? 'ok' : 'error'}>{(result.ok ? '✓ ' : '✗ ') + result.message}</span>}
       <span class="muted small">Testet die gespeicherten Werte.</span>
@@ -198,6 +198,7 @@ export function SettingsPage() {
             ['s-paths', 'Pfade'],
             ['s-langs', 'Sprachen'],
             ['s-sites', 'Seiten'],
+            ['s-email', 'E-Mail'],
             ['s-intervals', 'Intervalle'],
           ].map(([id, l]) => (
             <a key={id} href={`#/einstellungen`} onClick={(e) => {
@@ -287,6 +288,25 @@ export function SettingsPage() {
             <OrderedPicker value={draft.sitesMovies} all={ANIWORLD_MOVIE_SITES} onChange={(v) => set('sitesMovies', v)} />
           </div>
         </div>
+      </Section>
+
+      <Section title="E-Mail-Benachrichtigung" id="s-email">
+        {checkField({ k: 'notifyEmailEnabled', label: 'E-Mail-Benachrichtigungen senden' })}
+        <p class="muted small">
+          Eine Mail, wenn ein Download endgültig fehlschlägt (alle automatischen Versuche verbraucht) oder zum ersten Mal
+          nicht gefunden wird (auch „mehrdeutig“). Keine Mail beim Wechsel zur nächsten Quelle oder bei automatischen
+          Neusuchen; Ereignisse innerhalb einer Minute werden zusammengefasst.
+        </p>
+        <div class="grid">
+          {textField({ k: 'smtpHost', label: 'SMTP-Server', placeholder: 'smtp.example.com' })}
+          {numField({ k: 'smtpPort', label: 'Port', min: 1, max: 65535 })}
+          {textField({ k: 'smtpUser', label: 'Benutzer' })}
+          {secretField({ k: 'smtpPassword', label: 'Passwort' })}
+          {textField({ k: 'smtpFrom', label: 'Absender', placeholder: 'aniseerr@example.com' })}
+          {textField({ k: 'notifyEmailTo', label: 'Empfänger (kommagetrennt)', placeholder: 'ich@example.com' })}
+        </div>
+        {checkField({ k: 'smtpSecure', label: 'TLS ab Verbindungsaufbau (Port 465); aus = STARTTLS, falls angeboten' })}
+        <TestButton target="smtp" label="Testmail senden" />
       </Section>
 
       <Section title="Intervalle" id="s-intervals">

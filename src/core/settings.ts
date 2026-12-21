@@ -58,12 +58,23 @@ export const settingsSchema = z.object({
     .string()
     .default('https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-mini.json'),
   animeListRefreshDays: z.number().min(1).default(7),
+
+  notifyEmailEnabled: z.boolean().default(false),
+  smtpHost: z.string().default(''),
+  smtpPort: z.number().int().min(1).max(65535).default(587),
+  /** true = TLS from connect (port 465); false = STARTTLS when offered. */
+  smtpSecure: z.boolean().default(false),
+  smtpUser: z.string().default(''),
+  smtpPassword: z.string().default(''),
+  smtpFrom: z.string().default(''),
+  /** Comma-separated recipients. */
+  notifyEmailTo: z.string().default(''),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
 export type SettingsKey = keyof Settings;
 
-export const SECRET_KEYS: readonly SettingsKey[] = ['arrApiKey', 'tmdbApiKey', 'xtreamPassword', 'aniworldApiKey'];
+export const SECRET_KEYS: readonly SettingsKey[] = ['arrApiKey', 'tmdbApiKey', 'xtreamPassword', 'aniworldApiKey', 'smtpPassword'];
 
 /** Env variable → setting. */
 export const ENV_MAP: Partial<Record<SettingsKey, string>> = {
@@ -75,6 +86,11 @@ export const ENV_MAP: Partial<Record<SettingsKey, string>> = {
   aniworldUrl: 'ANIWORLD_URL',
   aniworldApiKey: 'ANIWORLD_API_KEY',
   aniworldDownloadPath: 'ANIWORLD_DOWNLOAD_PATH',
+  smtpHost: 'SMTP_HOST',
+  smtpUser: 'SMTP_USER',
+  smtpPassword: 'SMTP_PASSWORD',
+  smtpFrom: 'SMTP_FROM',
+  notifyEmailTo: 'NOTIFY_EMAIL_TO',
 };
 
 export interface PublicSettings {

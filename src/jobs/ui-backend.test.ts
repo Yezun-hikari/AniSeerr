@@ -198,6 +198,18 @@ describe('settings helpers', () => {
     expect(await ui.testConnection('tmdb')).toEqual({ ok: true, message: 'ok' });
     h.aniworld.connection = { ok: false, message: 'down' };
     expect(await ui.testConnection('aniworld')).toEqual({ ok: false, message: 'down' });
+    expect(await ui.testConnection('smtp')).toEqual({ ok: false, message: 'E-Mail ist nicht eingerichtet' });
+    const withMail = new RealUiBackend({
+      db: h.db,
+      library: h.library,
+      engine: h.engine,
+      metadata: h.metadata,
+      sources: [],
+      settings: h.settings,
+      log: silentLog,
+      notifier: { sendTest: async () => ({ ok: true, message: 'Testmail an a@b.de gesendet' }) },
+    });
+    expect(await withMail.testConnection('smtp')).toEqual({ ok: true, message: 'Testmail an a@b.de gesendet' });
     h.db.prepare("INSERT INTO xtream_categories (kind, category_id, name) VALUES ('vod', '1', 'DE | Filme'), ('series', '2', 'EN | Serien')").run();
     h.settings.update({ xtreamCategoryLanguages: { 'series:2': 'English Dub' } });
     const cats = await ui.xtreamCategories();
