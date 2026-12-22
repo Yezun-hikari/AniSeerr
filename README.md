@@ -1,161 +1,221 @@
+<div align="center">
+
+<img src="docs/images/logo.svg" width="88" height="88" alt="">
+
 # AniSeerr
 
-AniSeerr gibt sich gegenüber [Seerr](https://github.com/seerr-team/seerr) als **Sonarr** (Serien) und **Radarr** (Filme) aus. Seerr bindet es wie normale *arr-Server ein und nutzt alles, was es mit echten Servern auch kann: Requests, einzelne Staffeln, Download-Fortschritt, „Verfügbar“-Status und Löschen.
+Verbindet [Seerr](https://github.com/seerr-team/seerr) mit Xtream-Codes-Accounts und dem [AniWorld-Downloader](https://github.com/phoenixthrush/AniWorld-Downloader).
 
-Die Dateien kommen aus zwei Quellen, in fester Reihenfolge:
+[![Release](https://img.shields.io/github/v/tag/Yezun-hikari/AniSeerr?label=Release&color=6d5dfc)](https://github.com/Yezun-hikari/AniSeerr/releases)
+[![Build](https://github.com/Yezun-hikari/AniSeerr/actions/workflows/docker-publish.yml/badge.svg?branch=main)](https://github.com/Yezun-hikari/AniSeerr/actions/workflows/docker-publish.yml)
+[![Lizenz](https://img.shields.io/github/license/Yezun-hikari/AniSeerr?label=Lizenz&color=6d5dfc)](LICENSE)
 
-1. **Xtream-Codes-Account** (VOD-Filme und -Serien): Abgleich über die TMDB-ID, die Datei wird echt heruntergeladen (keine `.strm`).
-2. **[AniWorld-Downloader](https://github.com/phoenixthrush/AniWorld-Downloader)** (v5+) über seine JSON-API: Anime über AniWorld, Serien und Filme über die übrigen Seiten mit einstellbarer Priorität.
+[Installation](#installation) · [Seerr einrichten](#seerr-einrichten) · [Konfiguration](#konfiguration) · [Pfade und Dateien](#pfade-und-dateien) · [Entwicklung](#entwicklung)
 
-Keine Torrents, nichts, was Daten hochlädt.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/aktivitaet-dark.png">
+  <img src="docs/images/aktivitaet-light.png" width="820" alt="Aktivitätsseite von AniSeerr mit laufenden, wartenden und fertigen Downloads">
+</picture>
 
-Xtream-Downloads legt AniSeerr Jellyfin-gerecht in die Bibliothek (`Titel (Jahr) [tmdbid-…]/Titel (Jahr).mkv`, `Titel (Jahr) [tvdbid-…]/Season 01/Titel S01E01.mkv`). Dateien des AniWorld-Downloaders bleiben dagegen genau dort, wo der Downloader sie ablegt: AniSeerr verschiebt, kopiert, benennt und löscht sie nie (siehe [AniWorld-Downloader: Pfade und Dateien](#aniworld-downloader-pfade-und-dateien)).
+</div>
 
-## Funktionen
+## Überblick
 
-- Fake-Sonarr (`/sonarr`) und Fake-Radarr (`/radarr`) mit der API v3, die Seerr verwendet.
-- Zustandsmaschine pro Film bzw. Episode: angefragt → sucht → gefunden / nicht gefunden → in Warteschlange → lädt → importiert / fehlgeschlagen. Sichtbar in der Web-UI und als Queue an Seerr gemeldet.
-- Automatische Wiederholung: „nicht gefunden“ wird alle 12 h neu gesucht (bis 14 Tage), Fehler bis zu 3× mit Pause.
-- Manuelle Korrektur falscher Zuordnungen (Kandidatenliste, Xtream-ID oder AniWorld-URL, Staffel-Mapping) und Retry.
-- Anime-Erkennung über IDs: Seerrs `seriesType: anime` und die [Fribb/anime-lists](https://github.com/Fribb/anime-lists)-Liste. Metadaten (Staffeln, Episoden, deutsche Titel) aus der TMDB-API.
-- Globale Sprachpräferenzen für Anime, Serien und Filme mit Fallback, Ausnahmen pro Seerr-Nutzer.
-- Seiten-Priorität per Drag & Drop.
-- Optionale E-Mail-Benachrichtigung (SMTP), wenn ein Download endgültig fehlschlägt oder nicht gefunden bzw. mehrdeutig ist (zusammengefasst pro Minute, mit Testmail-Knopf).
-- Web-UI mit Login, SQLite-Datenbank, Docker-Image für `linux/amd64` und `linux/arm64` (Raspberry Pi).
+AniSeerr stellt die APIs von Sonarr (Serien) und Radarr (Filme) nach. Seerr bindet es wie gewöhnliche Server ein, mit Requests, einzelnen Staffeln, Download-Fortschritt, Verfügbarkeitsstatus und Löschen.
 
-## Installation (Docker Compose)
+Gesucht wird in fester Reihenfolge:
 
-Voraussetzungen: Docker mit Compose, laufendes Seerr und Jellyfin, ein [TMDB-API-Key](https://www.themoviedb.org/settings/api).
+1. **Xtream Codes:** Filme und Serien aus dem VOD-Katalog, abgeglichen über die TMDB-ID. AniSeerr lädt die Datei selbst herunter, es entstehen keine `.strm`-Dateien.
+2. **AniWorld-Downloader** (ab v5): Anime über AniWorld, andere Serien und Filme über die übrigen Seiten mit einstellbarer Priorität.
 
-1. `docker-compose.yml` aus diesem Repo herunterladen und anpassen:
-   - Alle `change-me` ersetzen (z. B. mit `openssl rand -hex 32`).
-   - `TMDB_API_KEY` eintragen.
-   - Die Host-Pfade unter `volumes:` auf deine Jellyfin-Bibliotheken und das Download-Verzeichnis des AniWorld-Downloaders setzen. Die Pfade **im Container** (`/media/movies`, `/media/tv`, `/media/anime`) sind die Root-Folder, die Seerr später auswählt. Das AniWorld-Verzeichnis wird nur **read-only** eingebunden.
-   - `user:` auf den Besitzer deiner Bibliotheksordner setzen (`id -u` / `id -g`), damit AniSeerr dort schreiben darf.
-2. Starten:
+Torrents werden nicht verwendet, und es werden keine Daten hochgeladen.
 
-   ```bash
-   docker compose up -d
-   ```
+### Funktionen
 
-3. AniSeerr-UI öffnen: `http://<IP>:5010`, mit `ADMIN_PASSWORD` anmelden.
-4. Im **AniWorld-Downloader** (`http://<IP>:8080`) unter *Settings → API Keys* einen Key mit Scope **write** anlegen und in AniSeerr unter *Einstellungen → AniWorld* eintragen (oder per `ANIWORLD_API_KEY`).
-5. Optional den Xtream-Account unter *Einstellungen → Xtream* eintragen und mit „Verbindung testen“ prüfen. Unter *Kategorien* den Xtream-Kategorien eine Sprache zuordnen. Kategorien ohne Zuordnung gelten als „German Dub“, „ignorieren“ schließt sie aus.
+- Status und Verlauf für jeden Film und jede Episode in der Web-Oberfläche
+- Neue Suche bei nicht gefundenen Titeln alle 12 Stunden, bis zu 14 Tage lang
+- Bis zu drei automatische Versuche bei fehlgeschlagenen Downloads
+- Neue Episoden überwachter Serien werden alle 6 Stunden nachgeholt
+- Zuordnungen lassen sich von Hand korrigieren, auch mit Staffel-Mapping
+- Sprachreihenfolge getrennt für Anime, Serien und Filme, mit Ausnahmen pro Seerr-Nutzer
+- E-Mail, wenn ein Download endgültig fehlschlägt oder ein Titel nicht eindeutig gefunden wird (optional)
+- Docker-Image für `linux/amd64` und `linux/arm64`, also auch für den Raspberry Pi
 
-## In Seerr als Sonarr/Radarr hinzufügen
+## Installation
 
-Den API-Key zeigt AniSeerr unter *Einstellungen → Fake-API-Key* an (oder du setzt ihn fest per `ARR_API_KEY`).
+Benötigt werden Docker mit Compose, ein laufendes Seerr und Jellyfin, ein [TMDB-API-Key](https://www.themoviedb.org/settings/api) sowie mindestens eine der beiden Quellen.
 
-**Seerr → Settings → Services → Add Sonarr Server**
+**1. Compose-Datei herunterladen**
 
-| Feld | Wert |
+```bash
+curl -O https://raw.githubusercontent.com/Yezun-hikari/AniSeerr/main/docker-compose.yml
+```
+
+**2. Datei anpassen**
+
+| Eintrag | Anpassung |
 |---|---|
-| Default Server | an |
-| Server Name | z. B. `AniSeerr Serien` |
-| Hostname or IP Address | `aniseerr` (gleiches Docker-Netz) oder die IP des Pi |
-| Port | `5010` |
-| Use SSL | aus |
-| API Key | Fake-API-Key aus AniSeerr |
-| URL Base | **`/sonarr`** |
+| `ADMIN_PASSWORD` | Eigenes Passwort für die Web-Oberfläche |
+| `SESSION_SECRET` | Zufälliger Wert, z. B. aus `openssl rand -hex 32` |
+| `TMDB_API_KEY` | Eigener TMDB-Key |
+| `user` | Besitzer der Bibliotheksordner (`id -u` und `id -g`), damit AniSeerr dort schreiben darf |
+| `volumes` | Host-Pfade der Jellyfin-Bibliotheken und des Download-Ordners vom AniWorld-Downloader |
+| `ANIWORLD_URL` | Adresse des AniWorld-Downloaders, falls er nicht unter `http://aniworld:8080` erreichbar ist |
 
-> **Wichtig:** Die URL Base muss **exakt** `/sonarr` (bzw. `/radarr`) lauten, ohne Schrägstrich am Ende. Seerr übernimmt den Wert unverändert. Mit `/sonarr/` oder leerem Feld schlägt „Test“ mit „Failed to connect“ fehl.
+Die Compose-Datei startet nur AniSeerr. Der AniWorld-Downloader muss separat laufen. Der Hostname `aniworld` funktioniert nur, wenn sein Container so heißt und im selben Docker-Netz ist.
 
-Dann **Test** klicken. Danach erscheinen Quality Profile (`Any`), Root Folder (`/media/tv`, `/media/anime`) und Tags. Wählen:
+**3. Starten**
 
-- Quality Profile: `Any`, Root Folder: `/media/tv`
-- Anime Quality Profile: `Any`, Anime Root Folder: `/media/anime`
-- Season Folders: an
-- **Tag Requests: an.** Damit erkennt AniSeerr den anfragenden Seerr-Nutzer (für Sprach-Ausnahmen pro Nutzer).
-- Enable Scan: an
+```bash
+docker compose up -d
+```
 
-**Seerr → Settings → Services → Add Radarr Server**: genauso, aber **URL Base `/radarr`**, Root Folder `/media/movies`, Minimum Availability `Released`.
+Die Oberfläche ist danach unter `http://<IP>:5010` erreichbar.
 
-### Damit „Verfügbar“ schnell erscheint
+**4. Quellen eintragen**
 
-Seerr setzt den Status „Verfügbar“ beim *Sonarr Scan* / *Radarr Scan*. Diese Jobs laufen in Seerr standardmäßig nur **einmal täglich** (04:00 / 04:30). Unter **Seerr → Settings → Jobs & Cache** die Häufigkeit von *Radarr Scan* und *Sonarr Scan* z. B. auf alle 15 Minuten stellen. Alternativ setzt der *Jellyfin Recently Added Scan* (alle 5 Minuten) den Status, sobald Jellyfin die Datei sieht. Den Download-Fortschritt fragt Seerr ohnehin jede Minute ab.
+- **AniWorld-Downloader:** In dessen Oberfläche unter *Settings → API Keys* einen Key mit Scope `write` anlegen und in AniSeerr unter *Einstellungen → AniWorld-Downloader* eintragen.
+- **Xtream:** Zugangsdaten unter *Einstellungen → Xtream* eintragen und die Verbindung testen. Den Kategorien kann dort eine Sprache zugeordnet werden. Ohne Zuordnung gelten sie als „German Dub“, mit „ignorieren“ werden sie übersprungen.
 
-## Umgebungsvariablen
+## Seerr einrichten
 
-Werte aus Umgebungsvariablen haben Vorrang vor der Einstellungsseite. Sie werden **nicht** in die Datenbank geschrieben und sind in der UI gesperrt.
+In Seerr unter *Settings → Services* je einen Sonarr- und einen Radarr-Server anlegen:
+
+| Feld | Sonarr | Radarr |
+|---|---|---|
+| Default Server | an | an |
+| Hostname or IP Address | `aniseerr` oder IP des Hosts | `aniseerr` oder IP des Hosts |
+| Port | `5010` | `5010` |
+| Use SSL | aus | aus |
+| API Key | siehe unten | siehe unten |
+| URL Base | `/sonarr` | `/radarr` |
+| Quality Profile | `Any` | `Any` |
+| Root Folder | `/media/tv` | `/media/movies` |
+| Anime Quality Profile | `Any` | |
+| Anime Root Folder | `/media/anime` | |
+| Season Folders | an | |
+| Minimum Availability | | `Released` |
+| Tag Requests | an | an |
+| Enable Scan | an | an |
+
+Der API-Key steht in AniSeerr unter *Einstellungen → Seerr-Anbindung*. Der Hostname `aniseerr` funktioniert nur, wenn beide Container im selben Docker-Netz sind. Profile und Ordner erscheinen erst nach einem Klick auf **Test**.
+
+> [!IMPORTANT]
+> Die URL Base muss genau `/sonarr` bzw. `/radarr` lauten, ohne Schrägstrich am Ende. Sonst meldet Seerr „Failed to connect“.
+
+Über *Tag Requests* erkennt AniSeerr, wer etwas angefragt hat. Das ist für die Sprach-Ausnahmen pro Nutzer nötig.
+
+### Verfügbarkeit schneller anzeigen
+
+Seerr prüft Sonarr und Radarr standardmäßig nur einmal am Tag. Unter *Settings → Jobs & Cache* lassen sich *Sonarr Scan* und *Radarr Scan* häufiger ausführen, z. B. alle 15 Minuten. Unabhängig davon setzt der *Jellyfin Recently Added Scan* den Status, sobald Jellyfin die Datei kennt.
+
+## Konfiguration
+
+Fast alles lässt sich in der Web-Oberfläche einstellen. Umgebungsvariablen haben Vorrang, werden nicht in der Datenbank gespeichert und sind in der Oberfläche gesperrt. Eine Ausnahme sind die drei Bibliothekspfade, die nur beim ersten Start übernommen werden.
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
-| `ADMIN_PASSWORD` | *(leer)* | Passwort der Web-UI. Leer = kein Login (Warnung im Log). |
-| `SESSION_SECRET` | *(zufällig)* | Signiert das Login-Cookie. Leer = Abmeldung bei jedem Neustart. |
-| `ARR_API_KEY` | *(generiert)* | API-Key, den Seerr für `/sonarr` und `/radarr` nutzt. |
-| `TMDB_API_KEY` | – | TMDB v3-Key oder v4 Read Access Token (beginnt mit `eyJ`). |
-| `XTREAM_URL`, `XTREAM_USERNAME`, `XTREAM_PASSWORD` | – | Xtream-Account (auch in der UI einstellbar). |
-| `ANIWORLD_URL`, `ANIWORLD_API_KEY` | – | AniWorld-Downloader-API und Key mit Scope `write`. |
-| `ANIWORLD_DOWNLOAD_PATH` | `/downloads/aniworld` | Wo AniSeerr den Standard-Download-Ordner des AniWorld-Downloaders (`/app/Downloads`) sieht (read-only eingebunden, nur zum Prüfen). |
-| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | – | SMTP-Zugang für E-Mail-Benachrichtigungen (auch in der UI einstellbar; Port, TLS und Aktivierung nur dort). |
-| `NOTIFY_EMAIL_TO` | – | Empfänger der Benachrichtigungen, mehrere kommagetrennt. |
-| `MOVIES_PATH`, `TV_PATH`, `ANIME_PATH` | `/media/movies`, `/media/tv`, `/media/anime` | Root-Folder, die beim ersten Start angelegt werden (später in der UI änderbar). |
-| `PORT` | `5010` | HTTP-Port. |
-| `DATA_DIR` | `/data` | Ort der SQLite-Datenbank. |
-| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
+| `ADMIN_PASSWORD` | leer | Passwort der Web-Oberfläche. Leer bedeutet kein Login. |
+| `SESSION_SECRET` | zufällig | Signiert das Login-Cookie. Ohne festen Wert endet die Anmeldung bei jedem Neustart. |
+| `ARR_API_KEY` | generiert | API-Key für Seerr |
+| `TMDB_API_KEY` | | TMDB-Key (v3) oder Read Access Token (v4) |
 
-### Sicherheit
+<details>
+<summary><b>Alle weiteren Variablen</b></summary>
 
-- Zugangsdaten (Xtream-Passwort, SMTP-Passwort, API-Keys) werden in Logs maskiert, auch in Xtream-URLs (`/movie/<user>/<pass>/…`).
-- Die UI gibt gespeicherte Zugangsdaten nie zurück, nur „gesetzt“ / „nicht gesetzt“.
-- In der UI eingegebene Zugangsdaten liegen wie bei Sonarr im Klartext in der SQLite-Datei (`/data/aniseerr.db`, Rechte `0600`). Wer das nicht möchte, setzt sie per Umgebungsvariable.
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `XTREAM_URL` | | Adresse des Xtream-Servers |
+| `XTREAM_USERNAME`, `XTREAM_PASSWORD` | | Zugangsdaten für Xtream |
+| `ANIWORLD_URL` | | Adresse des AniWorld-Downloaders |
+| `ANIWORLD_API_KEY` | | API-Key mit Scope `write` |
+| `ANIWORLD_DOWNLOAD_PATH` | `/downloads/aniworld` | Pfad, unter dem AniSeerr den Standardordner des Downloaders sieht |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | | SMTP-Zugang. Port, TLS und Aktivierung werden in der Oberfläche eingestellt. |
+| `NOTIFY_EMAIL_TO` | | Empfänger der E-Mails, mehrere durch Komma getrennt |
+| `MOVIES_PATH` | `/media/movies` | Ordner für Filme |
+| `TV_PATH` | `/media/tv` | Ordner für Serien |
+| `ANIME_PATH` | `/media/anime` | Ordner für Anime |
+| `PORT` | `5010` | HTTP-Port |
+| `DATA_DIR` | `/data` | Ordner der SQLite-Datenbank |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` oder `error` |
 
-## AniWorld-Downloader: Pfade und Dateien
+</details>
 
-- **Der Downloader behält seine Pfade und seine Ordnerstruktur.** Er legt die Dateien wie gewohnt ab (Standard `{Titel} ({Jahr}) [imdbid-…]/Season 01/{Titel} S01E001.mkv` in `/app/Downloads` bzw. im gewählten Custom Path). AniSeerr verschiebt, kopiert, benennt und löscht diese Dateien **nie** – weder beim Import noch bei einer falschen Zuordnung noch beim Löschen in Seerr.
-- **Import = Eintragen am Ort.** Ist ein Download laut Queue fertig, sucht AniSeerr die Datei und trägt sie mit ihrem Pfad in die Bibliothek ein. Seerr sieht danach `hasFile` / `episodeFileCount` wie bei Xtream.
-- **Ordner read-only in AniSeerr einbinden**, damit AniSeerr die Dateien prüfen kann (Datei vorhanden, Größe, IMDb-ID im Ordnernamen):
-  - den Standard-Ordner des Downloaders (`/app/Downloads`) unter `/downloads/aniworld` (bzw. `ANIWORLD_DOWNLOAD_PATH`), siehe `docker-compose.yml`;
-  - jeden Custom Path des Downloaders **unter demselben Pfad** wie im Downloader-Container (z. B. `- /srv/media/anime-aw:/media/anime-aw:ro`, wenn der Custom Path dort `/media/anime-aw` heißt). Custom Paths unterhalb von `/app/Downloads` werden automatisch auf `ANIWORLD_DOWNLOAD_PATH` umgerechnet.
-- **Nicht eingebunden oder Datei nicht gefunden?** Dann vertraut AniSeerr dem Queue-Status des Downloaders (Eintrag fertig, Episode ohne Fehler) und trägt die Episode mit einem Platzhalterpfad `aniworld://<Queue-ID>/<Episoden-URL>` und Größe 0 ein. Seerr zeigt sie trotzdem als verfügbar; die IMDb-Prüfung entfällt. Meldet der Downloader keinen Fehler, gilt der Download immer als erfolgreich.
-- **Jellyfin** braucht die Download-Ordner des Downloaders als eigene Bibliotheken (bzw. als zusätzliche Ordner einer Bibliothek), denn dort liegen die AniWorld-Dateien – nicht in den Root-Foldern von AniSeerr.
-- **Löschen in Seerr** („Remove from Sonarr/Radarr“, auch mit „Dateien löschen“) entfernt bei AniWorld-Dateien nur den Eintrag in AniSeerr. Die Dateien bleiben liegen; aufräumen geht im Downloader bzw. im Dateisystem. Xtream-Dateien löscht AniSeerr wie bisher.
-- **Ordner pro Seite** ([#9](https://github.com/yezun-hikari/AniSeerr/issues/9)): Steht in AniSeerr unter *Einstellungen → AniWorld* der Download-Pfad auf „Standard“, nimmt AniSeerr für jeden Download den ersten Custom Path, dessen **„Default for sites“** im Downloader die Seite enthält, auf der der Titel gefunden wurde (z. B. `aniworld` → Anime-Ordner, `sto` → Serien-Ordner). Ohne Treffer gilt der Standardpfad des Downloaders. Ein in AniSeerr fest gewählter Custom Path gilt dagegen für alle Seiten. Die Liste der Custom Paths wird 5 Minuten zwischengespeichert.
+### Umgang mit Zugangsdaten
 
-## Wie es funktioniert
+Passwörter und API-Keys werden in den Logs maskiert. Die Oberfläche zeigt bei gespeicherten Zugangsdaten nur, ob sie gesetzt sind; der API-Key für Seerr lässt sich dort anzeigen. In der Oberfläche eingegebene Werte liegen im Klartext in `/data/aniseerr.db` (Dateirechte `0600`). Wer das vermeiden möchte, setzt sie als Umgebungsvariable.
 
-1. Seerr genehmigt einen Request und ruft `GET /series/lookup?term=tvdb:<id>` bzw. `/movie/lookup?term=tmdb:<id>` auf. AniSeerr antwortet mit Daten aus TMDB.
-2. Seerr legt die Serie bzw. den Film per `POST` an. AniSeerr übernimmt Staffeln, Episoden und Tags und erzeugt einen Job pro Episode bzw. Film.
-3. Die Job-Engine sucht zuerst bei Xtream (über die TMDB-ID, ohne ID nur bei exakt gleichem Titel *und* Jahr), dann beim AniWorld-Downloader (Titelsuche, geprüft über Titel und Erscheinungsjahr; nach dem Download zusätzlich über die IMDb-ID im Ordnernamen).
-4. Xtream-Dateien lädt AniSeerr selbst (mit Fortsetzen nach Abbruch). AniWorld-Downloads werden an den Downloader übergeben und dessen Queue wird abgefragt.
-5. Fertige Xtream-Dateien werden in die Bibliothek verschoben. AniWorld-Dateien bleiben, wo der Downloader sie abgelegt hat, und werden nur mit ihrem Pfad eingetragen. Seerr sieht über `/queue` den Fortschritt und über `hasFile` / `episodeFileCount` die Verfügbarkeit.
-6. Löschen in Seerr („Remove from Sonarr/Radarr“) bricht Jobs ab und löscht nur die Dateien, die AniSeerr selbst geladen hat (Xtream). Dateien des AniWorld-Downloaders bleiben erhalten.
+## Pfade und Dateien
 
-Neu ausgestrahlte Episoden überwachter Serien werden alle 6 h nachgeholt.
+Die beiden Quellen werden unterschiedlich behandelt:
 
-## Entwicklung
+| | Xtream | AniWorld-Downloader |
+|---|---|---|
+| Speicherort | Root-Folder von AniSeerr | Ordner des Downloaders |
+| Benennung | durch AniSeerr, passend für Jellyfin | durch den Downloader |
+| Löschen über Seerr mit Dateien | Datei wird gelöscht | Nur der Eintrag wird entfernt, die Datei bleibt |
 
-```bash
-npm ci
+Xtream-Dateien landen in dieser Struktur:
+
+```text
+/media/movies/Titel (Jahr) [tmdbid-…]/Titel (Jahr).mkv
+/media/tv/Titel (Jahr) [tvdbid-…]/Season 01/Titel S01E01.mkv
 ```
 
-```bash
-npm run dev
+### Ordner des AniWorld-Downloaders einbinden
+
+AniSeerr verschiebt, kopiert, benennt und löscht die Dateien des Downloaders nie. Es prüft nur, ob sie vorhanden sind, deshalb reicht Lesezugriff:
+
+```yaml
+volumes:
+  # Standardordner des Downloaders (dort /app/Downloads)
+  - /srv/downloads/aniworld:/downloads/aniworld:ro
+  # Custom Path, mit demselben Zielpfad wie im Container des Downloaders
+  - /srv/media/anime-aw:/media/anime-aw:ro
 ```
 
-```bash
-npm run typecheck && npm run lint && npm test
-```
+Custom Paths unterhalb von `/app/Downloads` rechnet AniSeerr automatisch um. In Jellyfin müssen die Ordner des Downloaders ebenfalls als Bibliothek eingetragen sein.
 
-```bash
-npm run build
-```
+Findet AniSeerr eine Datei nicht, etwa weil der Ordner nicht eingebunden ist, verlässt es sich auf den Status des Downloaders. Seerr zeigt den Titel dann trotzdem als verfügbar an, allerdings mit Größe 0 und ohne Prüfung der IMDb-ID.
 
-```bash
-npm run test:e2e
-```
+### Eigener Ordner pro Seite
 
-Der E2E-Test startet eine echte Seerr-Instanz in Docker (siehe `docs/review/e2e-report.md`).
-
-Planung und belegte API-Recherche (Seerr, Sonarr/Radarr, AniWorld-Downloader, Xtream, TMDB) liegen in `docs/PLAN.md` und `docs/research/`.
+Ist in AniSeerr keine Custom-Path-ID eingetragen, gilt der erste Custom Path, bei dem die jeweilige Seite im Downloader unter *Default for sites* steht. So lassen sich z. B. Anime und Serien trennen. Gibt es keinen passenden Eintrag, wird der Standardordner verwendet. Eine fest eingetragene ID gilt für alle Seiten.
 
 ## Bekannte Grenzen
 
-- Der AniWorld-Downloader meldet nur „Episode x von y“, keine Bytes. Der Fortschritt in Seerr ist für AniWorld-Downloads daher **geschätzt**.
-- Seerr verwendet TMDB-Staffeln. Weicht die Staffelaufteilung einer Quelle ab (häufig bei Anime), muss sie in der UI per Staffel-Mapping korrigiert werden.
-- Ohne TMDB-ID bei einem Xtream-Eintrag wird nur bei exakt gleichem Titel und Jahr automatisch zugeordnet.
-- Qualität wird nicht unterschieden (ein Profil „Any“).
+- Der AniWorld-Downloader meldet nur die aktuelle Episode und keine Dateigröße. Der Fortschritt in Seerr ist dort geschätzt.
+- Seerr verwendet die Staffeln von TMDB. Teilt eine Quelle sie anders auf, was bei Anime häufig vorkommt, ist ein Staffel-Mapping nötig. Eine TMDB-Staffel lässt sich dabei nicht auf zwei Staffeln der Quelle verteilen.
+- Xtream-Einträge ohne TMDB-ID werden nur bei gleichem Titel und Jahr automatisch zugeordnet.
+- Qualitätsstufen werden nicht unterschieden, es gibt nur das Profil `Any`.
+
+Weitere Einschränkungen und bisher nicht getestete Fälle stehen in [docs/OFFENE-PUNKTE.md](docs/OFFENE-PUNKTE.md).
+
+## Entwicklung
+
+Voraussetzung ist Node.js ab Version 22.13.
+
+```bash
+npm ci
+npm run build
+DATA_DIR=./data npm run dev
+```
+
+| Befehl | Zweck |
+|---|---|
+| `npm run dev` | Server starten, Neustart bei Änderungen |
+| `npm run build` | Server und Web-Oberfläche bauen |
+| `npm run typecheck` | Typen prüfen |
+| `npm run lint` | ESLint ausführen |
+| `npm test` | Unit- und Integrationstests |
+| `npm run test:e2e` | Test gegen eine echte Seerr-Instanz in Docker |
+
+Architektur und API-Recherche sind in [docs/PLAN.md](docs/PLAN.md) und [docs/research](docs/research) dokumentiert, die Ergebnisse des E2E-Tests im [E2E-Bericht](docs/review/e2e-report.md).
+
+Fehler und Vorschläge bitte als [Issue](https://github.com/Yezun-hikari/AniSeerr/issues) melden.
 
 ## Lizenz
 
-MIT, siehe [LICENSE](LICENSE).
+[MIT](LICENSE)
+
+Metadaten stammen von [TMDB](https://www.themoviedb.org), die Anime-Zuordnung von [Fribb/anime-lists](https://github.com/Fribb/anime-lists). AniSeerr wird von TMDB weder unterstützt noch zertifiziert. Der Screenshot zeigt Demodaten mit freien Filmen der [Blender Foundation](https://studio.blender.org/films/).
