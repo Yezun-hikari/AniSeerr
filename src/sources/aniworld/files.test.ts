@@ -80,6 +80,16 @@ describe('findDownloadedFile', () => {
     expect(findDownloadedFile(files, { title: 'Re:ZERO - Starting Life', season: 0, episodes: [1] })).toContain('S00E001');
   });
 
+  it('ignores files in the folder of another language, even when newer', () => {
+    const now = Date.now();
+    touch(path.join(root, 'english-dub/Frieren (2023)/Season 01/Frieren S01E001.mkv'), 'a', now - 10_000);
+    touch(path.join(root, 'german-dub/Frieren (2023)/Season 01/Frieren S01E001.mkv'), 'b', now);
+    const files = listVideoFiles([root]);
+    const q = { title: 'Frieren', season: 1, episodes: [1] };
+    expect(findDownloadedFile(files, { ...q, language: 'English Dub' })).toContain('english-dub');
+    expect(findDownloadedFile(files, { ...q, language: 'German Sub' })).toBeNull();
+  });
+
   it('finds movie-site movies (no SxxEyy) with and without folder', () => {
     touch(path.join(root, 'Dune (2021)/Dune (2021).mkv'));
     touch(path.join(root, 'Arrival (2016).mp4'));

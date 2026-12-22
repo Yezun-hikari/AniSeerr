@@ -164,11 +164,29 @@ describe('POST /series (Seerr §3.1)', () => {
     res = await env.call('POST', `${S}/series`, { ...base, tvdbId: 'abc', rootFolderPath: env.roots.anime });
     expect(res.statusCode).toBe(400);
     expect(res.json()[0].propertyName).toBe('TvdbId');
-    res = await env.call('POST', `${S}/series`, { ...base, qualityProfileId: 5, rootFolderPath: env.roots.anime });
+    res = await env.call('POST', `${S}/series`, { ...base, qualityProfileId: 99, rootFolderPath: env.roots.anime });
     expect(res.json()[0].propertyName).toBe('QualityProfileId');
     res = await env.call('POST', `${S}/series`);
     expect(res.statusCode).toBe(400);
     expect(res.json()).toMatchObject({ message: "BadRequest: Request body can't be empty" });
+  });
+});
+
+describe('language profiles (series)', () => {
+  it('POST stores the chosen profile, PUT changes or keeps it, unknown id rejected', async () => {
+    const body = { tvdbId: 424536, title: 'x', qualityProfileId: 2, seasons: [], tags: [], monitored: true, seriesType: 'anime', rootFolderPath: env.roots.anime };
+    const res = await env.call('POST', `${S}/series`, body);
+    expect(res.statusCode).toBe(201);
+    const id = res.json().id;
+    const stored = async () => (await env.call('GET', `${S}/series/${id}`)).json().qualityProfileId;
+    expect(await stored()).toBe(2);
+    expect((await env.call('PUT', `${S}/series/${id}`, { id, qualityProfileId: 3 })).statusCode).toBe(202);
+    await env.call('PUT', `${S}/series/${id}`, { id });
+    expect(await stored()).toBe(3);
+    const bad = await env.call('PUT', `${S}/series/${id}`, { id, qualityProfileId: 99 });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json()[0].errorMessage).toBe('Quality Profile does not exist');
+    expect(await stored()).toBe(3);
   });
 });
 

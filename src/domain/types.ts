@@ -12,6 +12,17 @@ export type Language = (typeof LANGUAGES)[number];
 /** Ordered preference list, first = most wanted. */
 export type LanguagePrefs = Language[];
 
+/**
+ * Seerr has no language field, so the requester picks the language as quality profile:
+ * id 1 = "Any" (configured preference lists), id 2.. = exactly one language.
+ * The ids are stored per series/movie: only append to LANGUAGES, never reorder.
+ */
+export const ANY_PROFILE_ID = 1;
+export const QUALITY_PROFILES: readonly { id: number; name: string; language: Language | null }[] = [
+  { id: ANY_PROFILE_ID, name: 'Any', language: null },
+  ...LANGUAGES.map((language, i) => ({ id: i + 2, name: language, language })),
+];
+
 export type MediaCategory = 'anime' | 'series' | 'movie';
 
 // ---------------------------------------------------------------- sources

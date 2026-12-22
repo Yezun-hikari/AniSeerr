@@ -38,6 +38,7 @@ Torrents werden nicht verwendet, und es werden keine Daten hochgeladen.
 - Neue Episoden überwachter Serien werden alle 6 Stunden nachgeholt
 - Zuordnungen lassen sich von Hand korrigieren, auch mit Staffel-Mapping
 - Sprachreihenfolge getrennt für Anime, Serien und Filme, mit Ausnahmen pro Seerr-Nutzer
+- Sprachwahl pro Request über das Quality Profile in Seerr
 - E-Mail, wenn ein Download endgültig fehlschlägt oder ein Titel nicht eindeutig gefunden wird (optional)
 - Docker-Image für `linux/amd64` und `linux/arm64`, also auch für den Raspberry Pi
 
@@ -104,6 +105,17 @@ Der API-Key steht in AniSeerr unter *Einstellungen → Seerr-Anbindung*. Der Hos
 > Die URL Base muss genau `/sonarr` bzw. `/radarr` lauten, ohne Schrägstrich am Ende. Sonst meldet Seerr „Failed to connect“.
 
 Über *Tag Requests* erkennt AniSeerr, wer etwas angefragt hat. Das ist für die Sprach-Ausnahmen pro Nutzer nötig.
+
+### Sprache pro Request
+
+Nutzer wählen die Sprache im Request-Dialog von Seerr unter *Advanced* als Quality Profile. Dafür brauchen sie in Seerr die Berechtigung für erweiterte Requests.
+
+| Quality Profile | Bedeutung |
+|---|---|
+| `Any` | Eingestellte Sprachreihenfolge mit den Ausnahmen pro Nutzer |
+| `German Dub`, `German Sub`, `English Sub`, `English Dub` | Nur diese Sprache, ohne Ausweichen auf eine andere |
+
+Gibt es einen Titel nicht in der gewählten Sprache, gilt er als nicht gefunden. Xtream-Kategorien ohne Zuordnung zählen als „German Dub“, anderssprachige Kategorien sollten deshalb zugeordnet sein. Nach einem Update kann es etwa eine Stunde dauern, bis Seerr neue Profile anzeigt.
 
 ### Verfügbarkeit schneller anzeigen
 
@@ -187,7 +199,8 @@ Ist in AniSeerr keine Custom-Path-ID eingetragen, gilt der erste Custom Path, be
 - Der AniWorld-Downloader meldet nur die aktuelle Episode und keine Dateigröße. Der Fortschritt in Seerr ist dort geschätzt.
 - Seerr verwendet die Staffeln von TMDB. Teilt eine Quelle sie anders auf, was bei Anime häufig vorkommt, ist ein Staffel-Mapping nötig. Eine TMDB-Staffel lässt sich dabei nicht auf zwei Staffeln der Quelle verteilen.
 - Xtream-Einträge ohne TMDB-ID werden nur bei gleichem Titel und Jahr automatisch zugeordnet.
-- Qualitätsstufen werden nicht unterschieden, es gibt nur das Profil `Any`.
+- Qualitätsstufen werden nicht unterschieden, die Quality Profiles dienen nur der Sprachwahl.
+- Die gewählte Sprache gilt für den ganzen Film bzw. die ganze Serie und steht mit dem ersten Request fest, weil Seerr bei späteren Requests kein neues Profil schickt. Zum Ändern muss der Titel in Seerr entfernt („Remove from Sonarr/Radarr“) und neu angefragt werden. Dabei werden bereits geladene Xtream-Dateien des Titels gelöscht.
 
 Weitere Einschränkungen und bisher nicht getestete Fälle stehen in [docs/OFFENE-PUNKTE.md](docs/OFFENE-PUNKTE.md).
 

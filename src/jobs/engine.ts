@@ -25,11 +25,13 @@ import type {
   SourceAdapter,
 } from '../domain/contracts.ts';
 import {
+  QUALITY_PROFILES,
   sourceKey,
   type AniworldSite,
   type EpisodeRow,
   type JobRow,
   type JobState,
+  type Language,
   type LanguagePrefs,
   type MediaCategory,
   type MovieRow,
@@ -73,6 +75,10 @@ export interface JobEngineDeps {
 }
 
 const errMsg = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+/** Language the quality profile pins; null = "Any" (or unknown id). */
+const profileLanguage = (profileId: number): Language | null => QUALITY_PROFILES.find((p) => p.id === profileId)?.language ?? null;
+/** Manual Xtream overrides ignore `langs`, so a pinned language is checked on every result, too. */
+const wrongLanguageReason = (wanted: Language, got: Language) => `Sprache nicht verfügbar (gewünscht: ${wanted}, gefunden: ${got})`;
 const pad = (n: number) => String(n).padStart(2, '0');
 
 interface PollTarget {
@@ -202,6 +208,7 @@ export class JobEngine implements JobControl {
   private async runPhases(): Promise<void> {
     const phases: [string, () => Promise<void> | void][] = [
       ['retry', () => this.phaseRetry()],
+      ['language', () => this.phaseLanguage()],
       ['search', () => this.phaseSearch()],
       ['enqueue', () => this.phaseEnqueue()],
       ['poll', () => this.phasePoll()],
@@ -299,7 +306,7 @@ export class JobEngine implements JobControl {
   /** Brings an existing job back to life when appropriate (see JobControl docs). */
   private restart(job: JobRow, hasFile: boolean, opts: RequestOptions): void {
     if (opts.seerrUserId !== null && opts.seerrUserId !== job.seerrUserId) this.jobs.update(job.id, { seerrUserId: opts.seerrUserId });
-    const reset: JobPatch = { attempts: 0, lastError: null, nextAttemptAt: null, notFoundSince: null, downloadId: null, etaAt: null, failedSources: [] };
+    const reset: JobPatch = { attempts: 0, language: null, lastError: null, nextAttemptAt: null, notFoundSince: null, downloadId: null, etaAt: null, failedSources: [] };
     if (ACTIVE.includes(job.state)) return;
     if (job.state === 'imported') {
       if (!hasFile) this.jobs.transition(job.id, 'requested', 'Datei fehlt – erneut angefragt', reset);
@@ -367,7 +374,7 @@ export class JobEngine implements JobControl {
    */
   async researchJobs(jobIds: number[], reason: string, opts: { restartDownloads: boolean }): Promise<number> {
     let n = 0;
-    const reset: JobPatch = { attempts: 0, lastError: null, nextAttemptAt: null, notFoundSince: null, downloadId: null, etaAt: null, failedSources: [] };
+    const reset: JobPatch = { attempts: 0, language: null, lastError: null, nextAttemptAt: null, notFoundSince: null, downloadId: null, etaAt: null, failedSources: [] };
     for (const id of jobIds) {
       const job = this.jobs.get(id);
       if (!job) continue;
@@ -524,12 +531,27 @@ export class JobEngine implements JobControl {
     return `Job #${job.id}`;
   }
 
-  private langsFor(category: MediaCategory, seerrUserId: number | null): LanguagePrefs {
+  private langsFor(category: MediaCategory, seerrUserId: number | null, profileId: number): LanguagePrefs {
+    const pinned = profileLanguage(profileId);
+    if (pinned) return [pinned];
     const s = this.settings.get();
     const user = seerrUserId !== null ? this.library.seerrUsers.get(seerrUserId) : null;
     const own = category === 'anime' ? user?.animeLangs : category === 'series' ? user?.seriesLangs : user?.movieLangs;
     if (own && own.length) return own;
     return category === 'anime' ? s.langAnime : category === 'series' ? s.langSeries : s.langMovies;
+  }
+
+  /** The job's match is in another language than its movie/series profile pins (profile changed meanwhile). */
+  private wrongLanguage(job: JobRow): boolean {
+    let profileId: number | undefined;
+    if (job.kind === 'movie') {
+      profileId = job.movieId !== null ? this.library.movies.get(job.movieId)?.qualityProfileId : undefined;
+    } else {
+      const ep = job.episodeId !== null ? this.library.series.episode(job.episodeId) : null;
+      profileId = ep ? this.library.series.get(ep.seriesId)?.qualityProfileId : undefined;
+    }
+    const pinned = profileId === undefined ? null : profileLanguage(profileId);
+    return pinned !== null && job.language !== pinned;
   }
 
   movieCategory(movie: MovieRow): MediaCategory {
@@ -591,6 +613,14 @@ export class JobEngine implements JobControl {
     }
   }
 
+  // ================================================================ phase: language
+
+  /** Drops matches/downloads in a language the profile no longer allows and searches again. */
+  private async phaseLanguage(): Promise<void> {
+    const wrong = this.jobs.byStates(['found', 'queued', 'downloading']).filter((j) => this.wrongLanguage(j));
+    if (wrong.length) await this.researchJobs(wrong.map((j) => j.id), 'Sprache geändert', { restartDownloads: true });
+  }
+
   // ================================================================ phase: search
 
   private async phaseSearch(): Promise<void> {
@@ -642,7 +672,8 @@ export class JobEngine implements JobControl {
       return;
     }
     const category = this.movieCategory(movie);
-    const langs = this.langsFor(category, job.seerrUserId);
+    const langs = this.langsFor(category, job.seerrUserId, movie.qualityProfileId);
+    const pinned = profileLanguage(movie.qualityProfileId);
     const plan = this.plan('movie', movie.id, job.failedSources);
     if (!plan.length) {
       this.searchMissed(job, 'Keine Quelle aktiviert', true);
@@ -659,12 +690,12 @@ export class JobEngine implements JobControl {
         reasons.push(`${adapter.name}: Fehler: ${errMsg(err)}`);
         continue;
       }
-      if (res.status === 'found') {
+      if (res.status === 'found' && (!pinned || res.language === pinned)) {
         this.found(job, adapter.name, res);
         return;
       }
       definitive = true;
-      reasons.push(`${adapter.name}: ${res.reason}`);
+      reasons.push(`${adapter.name}: ${res.status === 'found' ? wrongLanguageReason(pinned!, res.language) : res.reason}`);
     }
     this.searchMissed(job, reasons.join('; '), definitive);
   }
@@ -715,7 +746,8 @@ export class JobEngine implements JobControl {
       return;
     }
     const category = this.seriesCategory(series);
-    const langs = this.langsFor(category, seerrUserId);
+    const langs = this.langsFor(category, seerrUserId, series.qualityProfileId);
+    const pinned = profileLanguage(series.qualityProfileId);
     const plan = this.plan('series', series.id, failedSources);
     if (!plan.length) {
       for (const { job } of items) this.searchMissed(job, 'Keine Quelle aktiviert', true);
@@ -743,12 +775,13 @@ export class JobEngine implements JobControl {
       const next: typeof remaining = [];
       for (const item of remaining) {
         const res = result.get(item.ep.id);
-        if (res?.status === 'found') {
+        if (res?.status === 'found' && (!pinned || res.language === pinned)) {
           this.found(item.job, adapter.name, res);
           continue;
         }
         definitive.add(item.job.id);
-        reasons.get(item.job.id)!.push(`${adapter.name}: ${res ? res.reason : 'Episode nicht gefunden'}`);
+        const reason = !res ? 'Episode nicht gefunden' : res.status === 'found' ? wrongLanguageReason(pinned!, res.language) : res.reason;
+        reasons.get(item.job.id)!.push(`${adapter.name}: ${reason}`);
         next.push(item);
       }
       remaining = next;
@@ -858,7 +891,7 @@ export class JobEngine implements JobControl {
         for (const job of reEnqueue) {
           if (job.state === 'importing') this.jobs.transition(job.id, 'queued', 'Quelle kennt den Download nicht mehr', {}, 'importing');
         }
-        const fresh = reEnqueue.map((j) => this.jobs.get(j.id)).filter((j): j is JobRow => !!j && (j.state === 'queued' || j.state === 'downloading'));
+        const fresh = reEnqueue.map((j) => this.jobs.get(j.id)).filter((j): j is JobRow => !!j && (j.state === 'queued' || j.state === 'downloading') && !this.wrongLanguage(j));
         await this.enqueueJobs(fresh, 'Download neu eingereiht');
       }
     }

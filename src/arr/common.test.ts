@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { API_KEY, makeEnv, NOW, type TestEnv } from '../../test/fixtures/arr/fakes.ts';
 import type { QueueEntry } from '../domain/contracts.ts';
+import { QUALITY_PROFILES } from '../domain/types.ts';
 import { clean, fmtDate, splitCamelCase, timeSpan } from './json.ts';
 
 let env: TestEnv;
@@ -81,9 +82,10 @@ describe('system/status (§4.1, Seerr test §4)', () => {
 });
 
 describe('profiles / root folders / tags', () => {
-  it('qualityProfile: one profile "Any"', async () => {
+  it('qualityProfile: "Any" plus one profile per language', async () => {
     const s = (await env.call('GET', '/sonarr/api/v3/qualityProfile')).json();
-    expect(s).toHaveLength(1);
+    expect(s.map((x: { id: number; name: string }) => [x.id, x.name])).toEqual(QUALITY_PROFILES.map((x) => [x.id, x.name]));
+    expect((await env.call('GET', '/sonarr/api/v3/qualityProfile/2')).json()).toMatchObject({ id: 2, name: QUALITY_PROFILES[1]!.name, cutoff: 3 });
     expect(s[0]).toMatchObject({ id: 1, name: 'Any', upgradeAllowed: false, cutoff: 3, minFormatScore: 0, formatItems: [] });
     expect(s[0].items[0]).toMatchObject({ quality: { id: 3, source: 'web' }, items: [], allowed: true });
     expect(s[0]).not.toHaveProperty('language');
