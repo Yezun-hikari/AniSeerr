@@ -4,7 +4,7 @@
  * `clean()` (json.ts) strips null/undefined before sending.
  */
 import type { MovieMeta, QueueEntry, SeriesMeta } from '../domain/contracts.ts';
-import type { EpisodeRow, Language, MediaFileRow, MovieRow, SeasonRow, SeriesRow } from '../domain/types.ts';
+import { QUALITY_PROFILES, type EpisodeRow, type Language, type MediaFileRow, type MovieRow, type SeasonRow, type SeriesRow } from '../domain/types.ts';
 import { cleanTitle, movieFolderName, seriesFolderName, slugify, sortTitle } from '../library/paths.ts';
 import { aggregateSeries, emptySeriesStats, percentOf, type SeasonStats } from '../library/stats.ts';
 import { fmtDate, timeSpan, withId } from './json.ts';
@@ -56,19 +56,25 @@ const DEFAULT_DATE = '0001-01-01T00:00:00Z';
 
 export function qualityProfiles(app: App): Obj[] {
   const q = quality(app).quality as Obj;
-  const profile: Obj = {
-    id: 1,
-    name: 'Any',
-    upgradeAllowed: false,
-    cutoff: 3,
-    items: [{ quality: q, items: [], allowed: true }],
-    minFormatScore: 0,
-    cutoffFormatScore: 0,
-    minUpgradeFormatScore: 1,
-    formatItems: [],
-  };
-  if (app === 'radarr') profile.language = { id: -1, name: 'Any' };
-  return [profile];
+  return QUALITY_PROFILES.map(({ id, name }) => {
+    const profile: Obj = {
+      id,
+      name,
+      upgradeAllowed: false,
+      cutoff: 3,
+      items: [{ quality: q, items: [], allowed: true }],
+      minFormatScore: 0,
+      cutoffFormatScore: 0,
+      minUpgradeFormatScore: 1,
+      formatItems: [],
+    };
+    if (app === 'radarr') profile.language = { id: -1, name: 'Any' };
+    return profile;
+  });
+}
+
+export function isQualityProfileId(id: number): boolean {
+  return QUALITY_PROFILES.some((p) => p.id === id);
 }
 
 export function languageProfiles(): Obj[] {

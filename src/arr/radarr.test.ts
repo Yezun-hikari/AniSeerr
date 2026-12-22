@@ -120,6 +120,24 @@ describe('POST /movie (Seerr §3.2)', () => {
   });
 });
 
+describe('language profiles (movie)', () => {
+  it('POST stores the chosen profile, PUT changes or keeps it, unknown id rejected', async () => {
+    const bad = await env.call('POST', `${R}/movie`, { ...seerrMovieBody(129), qualityProfileId: 99 });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json()[0].errorMessage).toBe('Quality Profile does not exist');
+    const res = await env.call('POST', `${R}/movie`, { ...seerrMovieBody(129, { search: false }), qualityProfileId: 2 });
+    expect(res.statusCode).toBe(201);
+    const id = res.json().id;
+    const stored = async () => (await env.call('GET', `${R}/movie/${id}`)).json().qualityProfileId;
+    expect(await stored()).toBe(2);
+    expect((await env.call('PUT', `${R}/movie/${id}`, { id, qualityProfileId: 3 })).statusCode).toBe(202);
+    await env.call('PUT', `${R}/movie/${id}`, { id });
+    expect(await stored()).toBe(3);
+    expect((await env.call('PUT', `${R}/movie/${id}`, { id, qualityProfileId: 99 })).statusCode).toBe(400);
+    expect(await stored()).toBe(3);
+  });
+});
+
 describe('GET /movie, /movie?tmdbId=, /movie/{id} (scanner + availability sync)', () => {
   it('hasFile/movieFile/sizeOnDisk once a file exists; Seerr would mark AVAILABLE', async () => {
     const id = (await env.call('POST', `${R}/movie`, seerrMovieBody(129, { search: false }))).json().id;

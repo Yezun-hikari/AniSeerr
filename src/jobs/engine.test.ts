@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { silentLog } from '../../test/fixtures/arr/fakes.ts';
+import { QUALITY_PROFILES, type Language } from '../domain/types.ts';
 import { FAILED_BACKOFF_MS, JobEngine, SYNTHETIC_ITEM_BYTES } from './engine.ts';
 import { episodeRef, expectValidHistory, harness, movieRef, type Harness } from './harness.test.ts';
 
@@ -126,6 +127,55 @@ describe('movie flow', () => {
     await h.engine.tick();
     expect(h.engine.jobs.get(job.id)!.state).toBe('imported');
     expect(h.library.files.movieFileByMovie(movieId)).toMatchObject({ path: placeholder, size: 0, source: 'aniworld' });
+  });
+});
+
+describe('language quality profile', () => {
+  const profile = (language: Language) => QUALITY_PROFILES.find((p) => p.language === language)!.id;
+
+  it('pins exactly the chosen language for movies and series, over user preferences; "Any" keeps them', async () => {
+    const movieId = await h.addMovie();
+    const seriesId = await h.addSeries();
+    h.library.seerrUsers.upsert(5, 'alice');
+    h.library.seerrUsers.setLanguages(5, { animeLangs: ['German Sub'] });
+    h.library.movies.update(movieId, { qualityProfileId: profile('English Dub') });
+    h.library.series.update(seriesId, { qualityProfileId: profile('English Sub') });
+    h.engine.requestMovie(movieId, { seerrUserId: 5 });
+    h.engine.requestEpisodes([h.episodeId(1, 1)], { seerrUserId: 5 });
+    await h.engine.tick();
+    for (const source of [h.xtream, h.aniworld]) {
+      expect(source.movieWanted[0]!.langs).toEqual(['English Dub']);
+      expect(source.seriesWanted[0]!.langs).toEqual(['English Sub']);
+    }
+
+    h.library.series.update(seriesId, { qualityProfileId: 1 });
+    h.engine.requestEpisodes([h.episodeId(1, 2)], { seerrUserId: 5 });
+    await h.engine.tick();
+    expect(h.xtream.seriesWanted.at(-1)!.langs).toEqual(['German Sub']);
+  });
+
+  it('rejects a result in another language (manual override) and uses the next source', async () => {
+    const movieId = await h.addMovie();
+    h.library.movies.update(movieId, { qualityProfileId: profile('English Dub') });
+    h.xtream.movieFn = found('xtream'); // German Dub
+    h.aniworld.movieFn = () => ({ status: 'found', ref: movieRef('aniworld'), language: 'English Dub' });
+    h.engine.requestMovie(movieId, { seerrUserId: null });
+    await h.engine.tick();
+    expect(h.xtream.enqueued).toEqual([]);
+    expect(h.engine.jobs.all()[0]).toMatchObject({ state: 'queued', source: 'aniworld', language: 'English Dub' });
+  });
+
+  it('cancels a queued download when the profile changes to another language', async () => {
+    const movieId = await h.addMovie();
+    h.xtream.movieFn = found('xtream');
+    h.engine.requestMovie(movieId, { seerrUserId: null });
+    await h.engine.tick();
+    const old = h.engine.jobs.all()[0]!;
+    h.library.movies.update(movieId, { qualityProfileId: profile('English Sub') });
+    await h.engine.tick();
+    expect(h.xtream.cancelled).toEqual([old.downloadId]);
+    expect(h.xtream.movieWanted.at(-1)!.langs).toEqual(['English Sub']);
+    expect(h.engine.jobs.get(old.id)).toMatchObject({ state: 'not_found', downloadId: null });
   });
 });
 

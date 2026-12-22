@@ -16,7 +16,7 @@ import {
   zodFailures,
 } from './http.ts';
 import type { ArrContext } from './index.ts';
-import { episodeFileResource, languageProfiles, seriesLookupFromMeta } from './resources.ts';
+import { episodeFileResource, isQualityProfileId, languageProfiles, seriesLookupFromMeta } from './resources.ts';
 import { camelKeys, episodeMonitorSchema, episodePutSchema, seriesPostSchema, seriesPutSchema } from './schemas.ts';
 import { episodeViews, filterAired, seriesListView, seriesView, userFromTags, wantedAired, withoutFile } from './views.ts';
 
@@ -103,7 +103,7 @@ export function registerSonarrRoutes(app: FastifyInstance, ctx: ArrContext): voi
       ]);
     }
     const qualityProfileId = b.qualityProfileId ?? 0;
-    if (qualityProfileId !== 1) {
+    if (!isQualityProfileId(qualityProfileId)) {
       return sendValidation(reply, [
         { propertyName: 'QualityProfileId', errorMessage: 'Quality Profile does not exist', attemptedValue: qualityProfileId },
       ]);
@@ -164,7 +164,7 @@ export function registerSonarrRoutes(app: FastifyInstance, ctx: ArrContext): voi
     const current = library.series.get(id);
     if (!current) return sendEmpty(reply, 404);
 
-    if (b.qualityProfileId !== undefined && b.qualityProfileId !== null && b.qualityProfileId !== 1) {
+    if (b.qualityProfileId !== undefined && b.qualityProfileId !== null && !isQualityProfileId(b.qualityProfileId)) {
       return sendValidation(reply, [
         { propertyName: 'QualityProfileId', errorMessage: 'Quality Profile does not exist', attemptedValue: b.qualityProfileId },
       ]);

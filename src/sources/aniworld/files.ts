@@ -15,6 +15,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { LANGUAGES, type Language } from '../../domain/types.ts';
 import { normalizeTitle } from '../../matching/titles.ts';
 
 // ------------------------------------------------------------------ download ids
@@ -201,7 +202,11 @@ export interface FileQuery {
   /** Acceptable episode numbers (URL index, API episode_number …). */
   episodes: number[];
   episodeUrl?: string;
+  /** Files in another language's ANIWORLD_LANG_SEPARATION folder are ignored. */
+  language?: Language;
 }
+
+const languageDir = (l: Language) => l.toLowerCase().replace(' ', '-');
 
 const SE_RE = /S(\d{1,3})E(\d{1,4})/i;
 
@@ -222,11 +227,13 @@ function hasTitle(entry: FileEntry, wanted: readonly string[]): boolean {
  * - episodes: `S{ss}E{e}` in the file name with the wanted season and one of the wanted numbers,
  *   or the embedded source URL tag equals the episode URL;
  * - movies: no SxxEyy in the name;
+ * - with `language`: not inside the `german-dub|…` folder of another language;
  * - several hits → embedded-URL match first, then newest mtime.
  */
 export function findDownloadedFile(files: readonly FileEntry[], q: FileQuery): string | null {
   const wanted = [...new Set([normalizeTitle(titleFromName(cleanTitle(q.title))), normalizeTitle(titleFromName(q.title))])].filter(Boolean);
-  const titled = files.filter((f) => hasTitle(f, wanted));
+  const otherDirs = q.language ? LANGUAGES.filter((l) => l !== q.language).map(languageDir) : [];
+  const titled = files.filter((f) => hasTitle(f, wanted) && !f.dirs.some((d) => otherDirs.includes(d.toLowerCase())));
   let hits: FileEntry[];
   if (q.season === null) {
     hits = titled.filter((f) => !SE_RE.test(f.name));

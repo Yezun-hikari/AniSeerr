@@ -4,7 +4,7 @@ import type { MovieMeta } from '../domain/contracts.ts';
 import { cleanRootPath } from '../library/rootFolderRepo.ts';
 import { idParam, queryBool, queryInt, queryInts, queryString, sendBadRequest, sendEmpty, sendJson, sendValidation, zodFailures } from './http.ts';
 import type { ArrContext } from './index.ts';
-import { movieFileResource, movieLookupFromMeta } from './resources.ts';
+import { isQualityProfileId, movieFileResource, movieLookupFromMeta } from './resources.ts';
 import { camelKeys, moviePostSchema, moviePutSchema } from './schemas.ts';
 import { movieListView, movieView } from './views.ts';
 
@@ -73,7 +73,7 @@ export function registerRadarrRoutes(app: FastifyInstance, ctx: ArrContext): voi
       ]);
     }
     const qualityProfileId = b.qualityProfileId ?? 0;
-    if (qualityProfileId !== 1) {
+    if (!isQualityProfileId(qualityProfileId)) {
       return sendValidation(reply, [
         { propertyName: 'QualityProfileId', errorMessage: 'Quality Profile does not exist', attemptedValue: qualityProfileId },
       ]);
@@ -122,7 +122,7 @@ export function registerRadarrRoutes(app: FastifyInstance, ctx: ArrContext): voi
     if (!id) return sendBadRequest(reply, `${b.id ?? 0} is not a valid ID`);
     const current = library.movies.get(id);
     if (!current) return sendEmpty(reply, 404);
-    if (b.qualityProfileId !== undefined && b.qualityProfileId !== null && b.qualityProfileId !== 1) {
+    if (b.qualityProfileId !== undefined && b.qualityProfileId !== null && !isQualityProfileId(b.qualityProfileId)) {
       return sendValidation(reply, [
         { propertyName: 'QualityProfileId', errorMessage: 'Quality Profile does not exist', attemptedValue: b.qualityProfileId },
       ]);

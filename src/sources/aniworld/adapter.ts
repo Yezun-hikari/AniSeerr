@@ -756,7 +756,13 @@ export class AniworldAdapter implements SourceAdapter {
     const locate = async (): Promise<DownloadStatus | null> => {
       const hint = this.refHints.get(normalizeUrl(episodeUrl)) ?? hintFromUrl(episodeUrl);
       const searched = await filesFor(item);
-      const file = findDownloadedFile(searched.files, { title: item.title, season: hint.season, episodes: hint.episodes, episodeUrl });
+      const file = findDownloadedFile(searched.files, {
+        title: item.title,
+        season: hint.season,
+        episodes: hint.episodes,
+        episodeUrl,
+        language: isLanguage(item.language) ? item.language : undefined,
+      });
       if (!file) return null;
       const root = searched.roots.find((r) => isInsideDir(r, file));
       return { state: 'completed', progress: 1, filePath: file, relativePath: root ? path.relative(path.resolve(root), path.resolve(file)) : path.basename(file) };
