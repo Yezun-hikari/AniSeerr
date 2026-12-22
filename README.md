@@ -60,10 +60,9 @@ curl -O https://raw.githubusercontent.com/Yezun-hikari/AniSeerr/main/docker-comp
 | `TMDB_API_KEY` | Eigener TMDB-Key |
 | `user` | Besitzer der Bibliotheksordner (`id -u` und `id -g`), damit AniSeerr dort schreiben darf |
 | `volumes` | Host-Pfade der Jellyfin-Bibliotheken und des Download-Ordners vom AniWorld-Downloader |
-| `depends_on` | Entfernen, wenn der AniWorld-Downloader nicht als Service `aniworld` in derselben Datei steht |
+| `ANIWORLD_URL` | Adresse des AniWorld-Downloaders, falls er nicht unter `http://aniworld:8080` erreichbar ist |
 
-> [!IMPORTANT]
-> Die Compose-Datei enthält den AniWorld-Downloader nicht. Bleibt `depends_on` ohne passenden Service stehen, bricht Docker Compose mit `depends on undefined service "aniworld"` ab. Läuft der Downloader woanders, muss auch `ANIWORLD_URL` angepasst werden.
+Die Compose-Datei startet nur AniSeerr. Der AniWorld-Downloader muss separat laufen. Der Hostname `aniworld` funktioniert nur, wenn sein Container so heißt und im selben Docker-Netz ist.
 
 **3. Starten**
 

@@ -1,4 +1,4 @@
-# AniSeerr + AniWorld-Downloader. Seerr and Jellyfin are assumed to run already
+# AniSeerr only. Seerr, Jellyfin and the AniWorld-Downloader are assumed to run already
 # (put them on the same Docker network, or use the host IP in Seerr).
 services:
   aniseerr:
@@ -43,5 +43,3 @@ services:
       # Jellyfin needs these folders as libraries too.
       - /srv/downloads/aniworld:/downloads/aniworld:ro
     restart: unless-stopped
-    depends_on:
-      - aniworld
