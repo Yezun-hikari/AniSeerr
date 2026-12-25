@@ -225,7 +225,7 @@ DATA_DIR=./data npm run dev
 
 Architektur und API-Recherche sind in [docs/PLAN.md](docs/PLAN.md) und [docs/research](docs/research) dokumentiert, die Ergebnisse des E2E-Tests im [E2E-Bericht](docs/review/e2e-report.md).
 
-Fehler und Vorschläge bitte als [Issue](https://github.com/Yezun-hikari/AniSeerr/issues) melden.
+Fehler und Vorschläge bitte als [Issue](https://github.com/Yezun-hikari/AniSeerr/issues/new/choose) melden. Hinweise für Pull Requests stehen in [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 
 ## Lizenz
 

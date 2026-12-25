@@ -1,0 +1,32 @@
+name: Vorschlag / Feature request
+description: Idee für eine neue Funktion oder Verbesserung / Idea for a new feature or improvement
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Deutsch oder Englisch, beides ist in Ordnung. / German or English, both are fine.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Vorab geprüft / Checklist
+      options:
+        - label: Ich habe die [offenen und geschlossenen Issues](https://github.com/Yezun-hikari/AniSeerr/issues?q=is%3Aissue) durchsucht. / I searched existing issues.
+          required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Worum geht es? / What is the problem?
+      description: Was fehlt dir oder ist umständlich? / What is missing or cumbersome?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Wie könnte es aussehen? / What would you like to see?
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Weitere Infos / Additional context
+      description: Alternativen, Beispiele aus deinem Setup, Screenshots. / Alternatives, examples from your setup, screenshots.

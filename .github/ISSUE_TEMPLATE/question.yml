@@ -1,0 +1,21 @@
+name: Frage / Question
+description: Hilfe bei Einrichtung oder Nutzung / Help with setup or usage
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Vieles steht schon in der [README](https://github.com/Yezun-hikari/AniSeerr#readme). Deutsch oder Englisch, beides ist in Ordnung. / Much is already covered in the README. German or English, both are fine.
+
+        **Bitte keine Passwörter, API-Keys oder Xtream-Zugangsdaten posten.** / **Please do not post passwords, API keys or Xtream credentials.**
+  - type: textarea
+    id: question
+    attributes:
+      label: Deine Frage / Your question
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Setup und bisherige Versuche / Setup and what you tried
+      description: Versionen, relevanter Teil der Compose-Datei ohne Zugangsdaten, Logs. / Versions, relevant compose excerpt without credentials, logs.

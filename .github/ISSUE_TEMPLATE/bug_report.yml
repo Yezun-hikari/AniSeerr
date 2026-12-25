@@ -1,0 +1,85 @@
+name: Fehler melden / Bug report
+description: Etwas funktioniert nicht wie erwartet / Something is not working as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Deutsch oder Englisch, beides ist in Ordnung. / German or English, both are fine.
+
+        **Bitte keine Passwörter, API-Keys oder Xtream-Zugangsdaten posten**, auch nicht in Screenshots oder in der Compose-Datei. / **Please do not post passwords, API keys or Xtream credentials.**
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Vorab geprüft / Checklist
+      options:
+        - label: Ich habe die [offenen und geschlossenen Issues](https://github.com/Yezun-hikari/AniSeerr/issues?q=is%3Aissue) durchsucht. / I searched existing issues.
+          required: true
+        - label: Der Fehler steht nicht unter [Bekannte Grenzen](https://github.com/Yezun-hikari/AniSeerr#bekannte-grenzen). / It is not a known limitation.
+          required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Was passiert, und was hast du erwartet? / What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Schritte zum Nachstellen / Steps to reproduce
+      placeholder: |
+        1. In Seerr … anfragen
+        2. …
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Bereich / Area
+      multiple: true
+      options:
+        - Seerr-Anbindung / Seerr connection
+        - Xtream
+        - AniWorld-Downloader
+        - Suche und Zuordnung / Search and matching
+        - Web-Oberfläche / Web UI
+        - E-Mail-Benachrichtigungen / Email notifications
+        - Installation, Docker
+        - Weiß ich nicht / Not sure
+    validations:
+      required: true
+  - type: input
+    id: title
+    attributes:
+      label: Betroffener Titel / Affected title
+      description: Falls es um einen bestimmten Film oder eine Serie geht, am besten mit TMDB-Link und Staffel. / If it concerns a specific title, ideally with TMDB link and season.
+  - type: input
+    id: version
+    attributes:
+      label: AniSeerr-Version
+      description: |
+        Bitte nicht nur „latest“. Abfragen mit / Please not just "latest". Look it up with:
+        `docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.version" }}' aniseerr`
+      placeholder: v.3.2.0
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Umgebung / Environment
+      value: |
+        - Seerr-Version:
+        - AniWorld-Downloader-Version:
+        - System (z. B. Raspberry Pi 5, OMV, Unraid):
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Ausgabe von `docker logs --tail 200 aniseerr`, am besten mit `LOG_LEVEL=debug`. AniSeerr maskiert Zugangsdaten, bitte vor dem Absenden trotzdem kurz prüfen. / AniSeerr masks credentials, but please check before submitting.
+      render: text
+  - type: textarea
+    id: extra
+    attributes:
+      label: Weitere Infos / Additional context
+      description: Screenshots, Ausschnitt der Compose-Datei ohne Zugangsdaten usw. / Screenshots, compose file excerpt without credentials, etc.

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Sicherheitslücke / Security vulnerability
+    url: https://github.com/Yezun-hikari/AniSeerr/security/policy
+    about: Bitte nicht öffentlich melden / Please do not report publicly
+  - name: AniWorld-Downloader
+    url: https://github.com/phoenixthrush/AniWorld-Downloader/issues
+    about: Fehler im Downloader selbst / Bugs in the downloader itself
+  - name: Seerr
+    url: https://github.com/seerr-team/seerr/issues
+    about: Fehler in Seerr selbst / Bugs in Seerr itself
